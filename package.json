@@ -1,0 +1,19 @@
+{
+  "name": "mostostroy-3d",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "description": "МОСТОСТРОЙ — макет 3D-игры (электронный образовательный ресурс) по мостостроению",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --minify --target=es2020 --outfile=build/game.js",
+    "watch": "esbuild src/main.js --bundle --format=iife --sourcemap --target=es2020 --outfile=build/game.js --watch",
+    "serve": "http-server -p 8080 -c-1 .",
+    "screenshots": "node tools/screenshots.mjs",
+    "icons": "node tools/icon-sheet.mjs",
+    "video": "node tools/video.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.180.0"
+  }
+}
