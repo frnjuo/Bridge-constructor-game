@@ -4,3 +4,4 @@ media/video/.tmp/
 media/.icons-sheet.html
 .DS_Store
 media/preview/
+.claude/
