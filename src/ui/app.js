@@ -785,7 +785,7 @@ export function createApp(engine, { demo = false } = {}) {
         ${prop('Расчётный ветер', fmt(l.wind), 'м/с')}
         ${prop('Сейсмичность', l.seismic ? fmt(l.seismic) : 'нет', l.seismic ? plural(l.seismic, BALL) : '')}
         ${prop('Грунт основания', GROUND[l.ground].short)}
-        ${prop('Промежуточные опоры', piers, '', { cls: l.maxPiers === 0 ? 'bad' : '' })}
+        ${prop('Промежу&shy;точные опоры', piers, '', { cls: l.maxPiers === 0 ? 'bad' : '' })}
         ${prop('Судовой ход', l.fairway ? fmt(l.fairway) : 'нет', l.fairway ? 'м' : '')}
         <div class="sec">Задание</div>
         <p class="txt">${l.task}</p>
@@ -1124,7 +1124,7 @@ export function createApp(engine, { demo = false } = {}) {
         ${prop('Сейсмичность', loc.seismic ? fmt(loc.seismic) : 'нет', loc.seismic ? plural(loc.seismic, BALL) : '')}
         ${prop('Грунт', GROUND[loc.ground].short)}
         ${prop('Течение', fmtFlow(loc.flow), 'м/с')}
-        ${prop('Промежуточные опоры', loc.maxPiers ? `до ${loc.maxPiers}` : 'нельзя', '', { cls: loc.maxPiers ? '' : 'bad' })}
+        ${prop('Промежу&shy;точные опоры', loc.maxPiers ? `до ${loc.maxPiers}` : 'нельзя', '', { cls: loc.maxPiers ? '' : 'bad' })}
       </div>`;
   }
 
