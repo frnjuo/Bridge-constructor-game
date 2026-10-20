@@ -1,13 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" aria-hidden="true">
-  <defs>
-    <linearGradient id="lg-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16345C"/><stop offset="1" stop-color="#0A1830"/></linearGradient>
-    <linearGradient id="lg-ac" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFC94A"/><stop offset="1" stop-color="#FF8A1F"/></linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#lg-bg)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.3" fill="none" stroke="#3CC8FF" stroke-opacity=".35" stroke-width="1.5"/>
-  <path d="M17 14v32M47 14v32" stroke="#E8F1FF" stroke-width="4" stroke-linecap="round"/>
-  <path d="M6 34 17 15c5 14 10 18 15 18s10-4 15-18l11 19" fill="none" stroke="url(#lg-ac)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M23 25v13M28 30v8M32 32v6M36 30v8M41 25v13" stroke="#E8F1FF" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round"/>
-  <path d="M6 39h52" stroke="#E8F1FF" stroke-width="3.4" stroke-linecap="round"/>
-  <path d="M9 47c3 0 3-2.2 6-2.2s3 2.2 6 2.2 3-2.2 6-2.2 3 2.2 6 2.2 3-2.2 6-2.2 3 2.2 6 2.2 3-2.2 6-2.2" fill="none" stroke="#3CC8FF" stroke-width="2.2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M13 6.5 16.25 3.5 19.5 6.5V48H13zM44.5 6.5 47.75 3.5 51 6.5V48h-6.5zM14.95 11h2.6v8h-2.6zM46.45 11h2.6v8h-2.6z"/>
+  <path fill="#FFFFFF" d="M2 36h60v7H2zM2 48h60v4.5H2zM9 56.5h46V60H9z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linejoin="round" d="M4 37Q10.5 25 16.25 8Q32 58 47.75 8Q53.5 25 60 37"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="2.2" d="M22.3 23.5v13M27 29.5v7M32 31.5v5M37 29.5v7M41.7 23.5v13"/>
 </svg>

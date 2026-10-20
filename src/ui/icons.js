@@ -1,20 +1,55 @@
-// Набор иконок игры. Линейные UI-иконки — сетка 24×24, тематические игровые — 48×48.
-// Цвета: currentColor (основной) и var(--ia) — акцентный (по умолчанию янтарный).
+// Набор пиктограмм игры (версия 2, см. docs/style-guide-v2.md §6).
+//  • Интерфейсные (24×24) — линейные, обводка 1.6, скруглённые концы, без заливки.
+//  • Игровые (48×48) — заливные монохромные силуэты в currentColor с вырезами-просветами.
+//  • LOGO_MARK — белая заливная пиктограмма моста без подложки.
 
-const A = 'var(--ia, #FFB020)';
-const A2 = 'var(--ia2, #3CC8FF)';
+// ── Вспомогательные построители контуров (координаты в единицах сетки)
+const r2 = (v) => Math.round(v * 100) / 100;
+/** прямоугольник как подконтур */
+const rect = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+/** скруглённый прямоугольник как подконтур */
+const rr = (x, y, w, h, r) =>
+  `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+/** круг как подконтур */
+const circ = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+/** синусоида (осевая линия волны) от x0 до x1 с шагом полуволны p и размахом a */
+const waveD = (y, x0 = 4, x1 = 44, a = 2.4, p = 4) => {
+  let d = `M${x0} ${y}`;
+  for (let x = x0, k = 0; x < x1 - 0.01; x += p, k++) d += `q${p / 2} ${k % 2 ? a : -a} ${p} 0`;
+  return d;
+};
 
-// ── UI (24×24, обводка 1.75)
+/** заливка (fill-rule evenodd: внутренние подконтуры становятся просветами) */
+const F = (d) => `<path fill-rule="evenodd" d="${d}"/>`;
+/** толстая линия (тросы, фермы, волны) — обводка цветом пиктограммы */
+const L = (d, w = 2) =>
+  `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const WAVE = (y, x0 = 4, x1 = 44, w = 3, a = 2.4, p = 4) => L(waveD(y, x0, x1, a, p), w);
+
+// ── UI (24×24, линейные; толщина обводки задаётся у внешнего <svg>, чтобы её можно было менять из CSS)
 const UI = {
-  home: '<path d="M3.5 10.5 12 3.8l8.5 6.7"/><path d="M5.5 9v10.2h4.6v-5.6h3.8v5.6h4.6V9"/>',
+  home: '<path d="M3.5 10.5 12 3.8l8.5 6.7"/><path d="M5.5 9v10.7h4.6v-5.6h3.8v5.6h4.6V9"/>',
   map: '<path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6z"/><path d="M9 4.5v13M15 6.6v13"/>',
-  library: '<rect x="3.5" y="4" width="4.2" height="16" rx="1"/><rect x="9.9" y="4" width="4.2" height="16" rx="1"/><path d="m16.6 5.2 3.9-1 3 15.2-3.9 1z" transform="translate(-2 0)"/><path d="M3.5 8h4.2M9.9 8h4.2"/>',
+  library: '<rect x="3.5" y="4.5" width="4" height="15"/><rect x="9" y="4.5" width="4" height="15"/><path d="m14.6 5.9 3.9-1.1 3.6 13.4-3.9 1.1z"/><path d="M3.5 8.5h4M9 8.5h4"/>',
   book: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5C7 18 10 18.5 12 20c2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/>',
   settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/><circle cx="12" cy="12" r="6.6"/>',
   play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.3 5.6 3.7-5.6 3.7z" fill="currentColor"/>',
+  pause: '<rect x="6.5" y="5.5" width="3.5" height="13"/><rect x="14" y="5.5" width="3.5" height="13"/>',
+  rewind: '<path d="M11.5 6.5 4.5 12l7 5.5zM19.5 6.5 12.5 12l7 5.5z"/>',
+  forward: '<path d="m12.5 6.5 7 5.5-7 5.5zM4.5 6.5l7 5.5-7 5.5z"/>',
   back: '<path d="M19 12H5.5M11 6l-6 6 6 6"/>',
   next: '<path d="M5 12h13.5M13 6l6 6-6 6"/>',
-  calc: '<rect x="5" y="2.8" width="14" height="18.4" rx="2.2"/><rect x="8" y="5.8" width="8" height="3.6" rx=".8"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.6h.01M12 16.6h.01M15.5 16.6h.01" stroke-width="2.6"/>',
+  exit: '<path d="M10.5 4.5h-6v15h6"/><path d="M9.5 12h11M16.5 8l4 4-4 4"/>',
+  menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  'caret-down': '<path d="M7 9.5h10L12 15.5z" fill="currentColor"/>',
+  checkbox: '<rect x="4.5" y="4.5" width="15" height="15"/>',
+  'checkbox-on': '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M3.7 3.7h16.6v16.6H3.7zm3.6 8.6 1.6-1.6 2.3 2.3 4.9-4.9 1.6 1.6-6.5 6.5z"/>',
+  radio: '<circle cx="12" cy="12" r="8"/>',
+  'radio-on': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
+  calc: '<rect x="5" y="2.8" width="14" height="18.4" rx="1.5"/><rect x="8" y="5.8" width="8" height="3.6"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.6h.01M12 16.6h.01M15.5 16.6h.01" stroke-width="2.6"/>',
   check: '<path d="m4.5 12.5 4.8 4.8L19.5 7"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   warning: '<path d="M12 3.6 2.8 19.6h18.4z"/><path d="M12 9.5v4.6M12 16.9h.01"/>',
@@ -27,12 +62,12 @@ const UI = {
   flow: '<path d="M3 9c2 0 2-1.6 4-1.6S9 9 11 9s2-1.6 4-1.6S17 9 19 9"/><path d="M3 14c2 0 2-1.6 4-1.6S9 14 11 14s2-1.6 4-1.6S17 14 19 14"/><path d="m18 16.5 3 2-3 2"/><path d="M3 18.5h18"/>',
   span: '<path d="M3 6v12M21 6v12M6 12h12M8.6 9.2 5.8 12l2.8 2.8M15.4 9.2l2.8 2.8-2.8 2.8"/>',
   height: '<path d="M6 3h12M6 21h12M12 6v12M9.2 8.6 12 5.8l2.8 2.8M9.2 15.4 12 18.2l2.8-2.8"/>',
-  ground: '<path d="M3 7.5h18M3 12h18M3 16.5h18"/><path d="M6 7.5v4.5M11 12v4.5M16 7.5v4.5M8 16.5v4M18 16.5v4" stroke-width="1.3"/>',
+  ground: '<path d="M3 7.5h18M3 12h18M3 16.5h18"/><path d="M6 7.5v4.5M11 12v4.5M16 7.5v4.5M8 16.5v4M18 16.5v4"/>',
   ship: '<path d="M3 15.5h18l-2.4 4.2H5.4z"/><path d="M6 15.5V11h12v4.5M9 11V7.5h5V11M11.5 7.5V4"/>',
   pier: '<path d="M3 7h18M7 7v11M17 7v11M4 20h6M14 20h6"/>',
   cost: '<circle cx="12" cy="12" r="9"/><path d="M10 17V7.5h3.2a2.6 2.6 0 0 1 0 5.2H8.5M8.5 15h5"/>',
-  stress: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15c4 0 4-6 9-6s5 6 9 6" /><path d="M7 4v16M12 4v16M17 4v16" stroke-width="1" opacity=".55"/>',
-  forces: '<path d="M2.5 12h5M7.5 12 5 9.5M7.5 12 5 14.5M21.5 12h-5M16.5 12l2.5-2.5M16.5 12l2.5 2.5"/><rect x="9" y="9.5" width="6" height="5" rx="1"/>',
+  stress: '<rect x="3" y="4" width="18" height="16"/><path d="M3 15c4 0 4-6 9-6s5 6 9 6"/><path d="M7.5 4v16M12 4v16M16.5 4v16" stroke-width="1" opacity=".55"/>',
+  forces: '<path d="M2.5 12h5M7.5 12 5 9.5M7.5 12 5 14.5M21.5 12h-5M16.5 12l2.5-2.5M16.5 12l2.5 2.5"/><rect x="9" y="9.5" width="6" height="5"/>',
   orbit: '<ellipse cx="12" cy="12" rx="9.5" ry="4.2"/><path d="m17.6 5.2 2.8 3-3.8.9"/><circle cx="12" cy="12" r="2"/>',
   reset: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/>',
   user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/>',
@@ -44,59 +79,203 @@ const UI = {
   target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 1.8v4M12 18.2v4M1.8 12h4M18.2 12h4"/>',
   fullscreen: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
-  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/>',
   trophy: '<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 6H4.5a3 3 0 0 0 3 4M16.5 6h3a3 3 0 0 1-3 4M12 13.5V17M8.5 20.5h7M9.5 17h5v3.5h-5z"/>',
 };
 
-// ── Игровые тематические (48×48)
-const W = (d) => `<path d="${d}" stroke-width="2.2"/>`;
-const WAVES = (y) =>
-  W(`M4 ${y}c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2 2.5-2 5-2 2.5 2 5 2 2.5-2 5-2 2.5 2 5 2`);
+// ── Игровые пиктограммы (48×48, заливка currentColor)
+
+/** фигурка человека: центр cx, верх головы top, масштаб s */
+const person = (cx, top, s = 1) => {
+  const k = (v) => r2(v * s);
+  const hr = k(3.7);
+  const head = circ(cx, r2(top + hr), hr);
+  const y0 = r2(top + k(9)); // плечи
+  const y1 = r2(top + k(22)); // бёдра
+  const y2 = r2(top + k(36)); // ступни
+  const w = k(4.6);
+  const c = k(2.6);
+  const g = k(0.85);
+  const body = `M${r2(cx - w)} ${r2(y0 + c)}a${c} ${c} 0 0 1 ${c} ${-c}h${r2(2 * w - 2 * c)}a${c} ${c} 0 0 1 ${c} ${c}V${y1}h${k(-0.4)}V${y2}h${k(-3.3)}V${r2(y1 + k(1.5))}h${r2(-2 * g)}V${y2}h${k(-3.3)}V${y1}h${k(-0.4)}z`;
+  return head + body;
+};
 
 const GAME = {
-  // мосты
-  'br-beam': `<rect x="4" y="15" width="40" height="7" rx="1.6" fill="${A}" stroke="none"/><path d="M3 15h42" stroke-width="2.6"/><rect x="11.5" y="22" width="5" height="15" rx="1" fill="currentColor" stroke="none" opacity=".9"/><rect x="31.5" y="22" width="5" height="15" rx="1" fill="currentColor" stroke="none" opacity=".9"/>${WAVES(41)}`,
-  'br-truss': `<path d="M4 33h40" stroke-width="3"/><path d="M10 15h28" stroke-width="2.8"/><path d="M4 33 10 15 16 33 22 15 28 33 34 15 40 33 44 33M38 15l6 18" stroke="${A}" stroke-width="2.4"/><path d="M10 15v18M22 15v18M34 15v18" stroke-width="1.4" opacity=".6"/>${WAVES(41)}`,
-  'br-arch': `<path d="M3 14h42" stroke-width="2.8"/><path d="M6 38C10 22 17 17 24 17s14 5 18 21" stroke="${A}" stroke-width="3.6"/><path d="M11 14v13M17 14v5.5M24 14v3M31 14v5.5M37 14v13" stroke-width="1.8"/><path d="M2 38h8M38 38h8" stroke-width="2.6"/>${WAVES(43)}`,
-  'br-cantilever': `<path d="M3 31h42" stroke-width="2.8"/><path d="M5 31 13 13 21 31M27 31l8-18 8 18" fill="${A}" fill-opacity=".28" stroke="${A}" stroke-width="2.4"/><path d="M5 31l4-9M9 22h8M17 22l4 9M27 31l4-9M31 22h8M39 22l4 9" stroke-width="1.4" opacity=".7"/><path d="M13 13v24M35 13v24" stroke-width="3"/>${WAVES(42)}`,
-  'br-cable': `<path d="M24 5v34" stroke="${A}" stroke-width="3.6"/><path d="M24 8 6 30M24 11 12 30M24 14 18 30M24 8l18 22M24 11l12 19M24 14l6 16" stroke-width="1.5"/><path d="M3 30h42" stroke-width="3"/>${WAVES(43)}`,
-  'br-suspension': `<path d="M12 7v31M36 7v31" stroke-width="3.2"/><path d="M2 25 12 8c4 13 8 17 12 17s8-4 12-17l10 17" stroke="${A}" stroke-width="2.6"/><path d="M17 17.5V31M21 22.5V31M24 24.6V31M27 22.5V31M31 17.5V31" stroke-width="1.3"/><path d="M2 31h44" stroke-width="2.8"/>${WAVES(43)}`,
-  'br-pontoon': `<path d="M3 22h42" stroke-width="2.8"/><rect x="5" y="24" width="10" height="7" rx="3" fill="${A}" stroke="none"/><rect x="19" y="24" width="10" height="7" rx="3" fill="${A}" stroke="none"/><rect x="33" y="24" width="10" height="7" rx="3" fill="${A}" stroke="none"/>${WAVES(32)}${W('M4 38c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2 2.5-2 5-2 2.5 2 5 2 2.5-2 5-2 2.5 2 5 2')}`,
-  // локации
-  'loc-canal': `<path d="M3 40V14h9v26M36 40V18h9v22" fill="${A}" fill-opacity=".22"/><path d="M6 18h3M6 23h3M6 28h3M39 22h3M39 27h3M39 32h3" stroke-width="1.6"/><path d="M12 28h24" stroke-width="2.4"/><path d="M14 33c0-3 4.5-5 10-5s10 2 10 5" stroke="${A}" stroke-width="2.4"/>${W('M13 40c2 0 2-1.6 4-1.6s2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6 2-1.6 4-1.6 2 1.6 4 1.6')}`,
-  'loc-river': `<path d="M4 20 13 9l6 7 5-5 9 10" opacity=".55"/><path d="M33 21v-9M30 18l3-5 3 5M29.5 21.5l3.5-6 3.5 6" stroke="${A}" stroke-width="1.8"/><path d="M6 27c5 0 6 4 12 4s7-4 12-4 7 4 12 4" stroke="${A2}" stroke-width="2.6"/><path d="M4 35c5 0 6 4 12 4s7-4 12-4 7 4 12 4" stroke="${A2}" stroke-width="2.6"/><path d="M37 34l4 1.5-2.5 3.5" stroke-width="2"/>`,
-  'loc-gorge': `<path d="M3 16h12l3 7 2 18H3zM45 16H33l-3 7-2 18h17z" fill="${A}" fill-opacity=".28"/><path d="M3 16h12l3 7 2 18M45 16H33l-3 7-2 18"/><path d="M15 16h18" stroke-dasharray="3 3" stroke-width="1.8"/><path d="M20 41h8" stroke="${A2}" stroke-width="2.6"/><path d="M8 16l5-8 5 8M30 16l6-10 6 10" stroke-width="1.6" opacity=".6"/>`,
-  'loc-strait': `<path d="M3 21c4-4 7-5 10-5 3 0 5 3 7 5M30 21c3-3 6-6 9-6 3 0 5 2 6 6" opacity=".55"/><path d="M38 21v-11M36 13h4" stroke-width="2"/><path d="M14 30h16l-2.4 4H16.4z" fill="${A}" stroke="${A}" stroke-width="1.5"/><path d="M18 30v-5h6v5M21 25v-3" stroke-width="1.6"/>${W('M3 38c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2 2.5-2 5-2 2.5 2 5 2 2.5-2 5-2 2.5 2 5 2')}${W('M3 43c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2 2.5-2 5-2 2.5 2 5 2 2.5-2 5-2 2.5 2 5 2')}`,
-  'loc-valley': `<circle cx="36" cy="12" r="4.5" fill="${A}" stroke="none"/><path d="M2 30c6-8 12-10 18-5s10 6 14 2 8-5 12-3" /><path d="M2 38c8-4 16-5 22-3s14 3 22-1" opacity=".6"/><path d="M8 44 16 31M22 44l4-13" stroke="${A}" stroke-width="2"/><path d="M12 39h8M14.5 35h7" stroke-width="1.6"/>`,
-  'loc-lake': `<path d="M8 30a16 16 0 0 1 32 0" stroke="${A}" stroke-width="2.4" fill="${A}" fill-opacity=".18"/><path d="M3 30h42" stroke-width="2.2"/><path d="M9 35h12M27 35h10M14 40h20" stroke="${A2}" stroke-width="2.2"/><path d="M6 30V20M9 30v-7M42 30v-9" stroke-width="1.8"/><circle cx="6" cy="19" r="1.4" fill="currentColor"/><circle cx="42" cy="20" r="1.4" fill="currentColor"/>`,
-  // нагрузки
-  'load-ped': `<circle cx="18" cy="9.5" r="3.6" fill="${A}" stroke="none"/><path d="M18 14v12l-4 12M18 26l4 12M12 21l6-5 6 5" stroke-width="2.6"/><circle cx="32" cy="13" r="3" fill="currentColor" stroke="none" opacity=".7"/><path d="M32 17v9l-3 10M32 26l3 10M27.5 22l4.5-4 4.5 4" stroke-width="2.2" opacity=".7"/><path d="M4 41h40" stroke-width="2"/>`,
-  'load-car': `<path d="M5 31v-6l5-1 5-7h15l7 7 5 1v6z" fill="${A}" fill-opacity=".9" stroke="${A}" stroke-width="1.5"/><path d="M17 18.5h6v5.5h-10zM25 18.5h4.5l5 5.5H25z" fill="currentColor" stroke="none" opacity=".75"/><circle cx="14" cy="32" r="4" fill="currentColor" stroke="none"/><circle cx="35" cy="32" r="4" fill="currentColor" stroke="none"/><path d="M3 39h42" stroke-width="2"/>`,
-  'load-truck': `<rect x="3" y="12" width="26" height="18" rx="1.5" fill="${A}" fill-opacity=".9" stroke="none"/><path d="M29 18h8l6 7v6H29z" fill="currentColor" stroke="none" opacity=".85"/><path d="M32 20.5h4l3 4h-7z" fill="${A}" stroke="none"/><circle cx="11" cy="33" r="3.6" fill="currentColor" stroke="none"/><circle cx="20" cy="33" r="3.6" fill="currentColor" stroke="none"/><circle cx="37" cy="33" r="3.6" fill="currentColor" stroke="none"/><path d="M3 40h42" stroke-width="2"/>`,
-  'load-train': `<path d="M8 33V12a4 4 0 0 1 4-4h24a4 4 0 0 1 4 4v21z" fill="${A}" fill-opacity=".9" stroke="none"/><rect x="12" y="12" width="24" height="9" rx="1.5" fill="currentColor" stroke="none" opacity=".8"/><circle cx="15" cy="27.5" r="2" fill="currentColor" stroke="none"/><circle cx="33" cy="27.5" r="2" fill="currentColor" stroke="none"/><path d="M13 33 8 41M35 33l5 8M10.5 37.5h27M5 41.5h38" stroke-width="2"/>`,
-  // теория
-  'th-history': `<path d="M6 40V20a18 18 0 0 1 36 0v20" stroke="${A}" stroke-width="2.6"/><path d="M14 40V21a10 10 0 0 1 20 0v19"/><path d="M6 26h8M34 26h8M6 33h8M34 33h8M17.5 12.5l-3-3.5M24 10.5V6M30.5 12.5l3-3.5" stroke-width="1.6"/><path d="M3 40h42" stroke-width="2.4"/>`,
-  'th-types': `<path d="M4 18h18M26 18h18" stroke-width="2.4"/><path d="M6 26c2-5 4-7 7-7s5 2 7 7" stroke="${A}" stroke-width="2.2"/><path d="M30 18l4-9 4 9M34 9v14" stroke="${A}" stroke-width="2"/><path d="M4 38h18M26 38h18" stroke-width="2.4"/><path d="M8 38v5M18 38v5" stroke-width="2"/><path d="M28 38l3-7 3 7 3-7 3 7 3-7" stroke="${A}" stroke-width="1.8"/>`,
-  'th-forces': `<rect x="14" y="19" width="20" height="10" rx="1.5" fill="${A}" fill-opacity=".3" stroke="${A}"/><path d="M3 24h8M11 24l-3.5-3.5M11 24l-3.5 3.5M45 24h-8M37 24l3.5-3.5M37 24l3.5 3.5" stroke-width="2.4"/><path d="M24 4v10M24 14l-3-3M24 14l3-3" stroke-width="2"/><path d="M19 34l-3 6M29 34l3 6" stroke-width="1.8" opacity=".6"/>`,
-  'th-loads': `<path d="M4 30h40" stroke-width="3"/><path d="M8 30v8M40 30v8" stroke-width="2.6"/><path d="M15 6h18l3 14H12z" fill="${A}" fill-opacity=".9" stroke="none"/><text x="24" y="17.5" text-anchor="middle" font-size="9" font-weight="800" fill="#0B1626" font-family="Inter,Arial">т</text><path d="M14 22v5M24 22v5M34 22v5" stroke-width="2"/><path d="M12 25l2 2 2-2M22 25l2 2 2-2M32 25l2 2 2-2" stroke-width="1.6"/>`,
-  'th-materials': `<path d="M5 7h16M5 23h16M13 7v16" stroke="${A}" stroke-width="3.4"/><rect x="26" y="7" width="17" height="7" rx="1"/><rect x="26" y="16" width="8" height="7" rx="1"/><rect x="35" y="16" width="8" height="7" rx="1"/><path d="M5 29h38v12H5z" opacity=".9"/><path d="M8 35h.01M14 32h.01M20 37h.01M27 33h.01M33 38h.01M39 32h.01" stroke-width="2.6"/>`,
-  'th-calc': `<rect x="8" y="4" width="32" height="40" rx="3"/><path d="M14 13h20M14 19h12" stroke-width="1.8" opacity=".7"/><text x="13" y="36" font-size="13" font-weight="800" fill="${A}" font-family="Inter,Arial" stroke="none">K≥1</text>`,
+  // ── мосты
+  'br-beam':
+    F(rect(3, 9, 42, 6.5) + rect(10, 17.5, 10, 3.2) + rect(28, 17.5, 10, 3.2) + 'M12.3 20.7h5.4l-.8 15.8h-3.8zM30.3 20.7h5.4l-.8 15.8h-3.8z') +
+    WAVE(41.5),
+  'br-truss':
+    F(rect(2, 30.5, 44, 4.5)) +
+    L('M5.5 30.5 11 13H37l5.5 17.5M11 13l6.5 17.5L24 13l6.5 17.5L37 13', 3.2) +
+    WAVE(41),
+  'br-arch':
+    F(
+      rect(2, 10, 44, 4.5) +
+        'M5 36C8 23 15 17.5 24 17.5S40 23 43 36h-5.5C35.6 27 31 22.4 24 22.4S12.4 27 10.5 36z' +
+        'M2 36h9.4l2.6 8H2zM46 36h-9.4L34 44h12z'
+    ) +
+    F(rect(10.8, 14.5, 2.7, 10.5) + rect(16.9, 14.5, 2.7, 6) + rect(28.4, 14.5, 2.7, 6) + rect(34.5, 14.5, 2.7, 10.5)) +
+    WAVE(40.5, 17, 31, 2.6, 2.4, 3.5),
+  'br-cantilever':
+    F(rect(2, 25, 44, 3.6)) +
+    L('M3.5 26.5 13 8.5l9.5 18M3.5 26.5C8 27 11.5 31 13 38c1.5-7 5-11 9.5-11.5M25.5 26.5 35 8.5l9.5 18M25.5 26.5C30 27 33.5 31 35 38c1.5-7 5-11 9.5-11.5', 3) +
+    L('M8.2 18v9.5M17.8 18v9.5M30.2 18v9.5M39.8 18v9.5', 2) +
+    F(rect(11.2, 7, 3.6, 34) + rect(33.2, 7, 3.6, 34)) +
+    WAVE(44),
+  'br-cable':
+    F('M22.6 4h2.8l1.3 34h-5.4z') +
+    F(rect(2, 27, 44, 4.5)) +
+    L('M24 7 4.5 27M24 10.5l-13 16.5M24 14l-6.5 13M24 7l19.5 20M24 10.5l13 16.5M24 14l6.5 13', 1.9) +
+    WAVE(42),
+  'br-suspension':
+    F(rect(11, 5.5, 3.6, 32.5) + rect(33.4, 5.5, 3.6, 32.5)) +
+    F(rect(2, 27, 44, 4.5)) +
+    L('M2.5 22.5Q8 16 12.8 7Q24 40 35.2 7Q40 16 45.5 22.5', 2.6) +
+    L('M17 17v10M20.5 21.5V27M24 23v4M27.5 21.5V27M31 17v10', 1.6) +
+    WAVE(42),
+  'br-pontoon':
+    F(
+      rect(3, 12, 42, 5) +
+        'M7.5 17h2v3.5h-2zM23 17h2v3.5h-2zM38.5 17h2v3.5h-2z' +
+        'M3 20.5h11l-1.8 6.5H4.8zM18.5 20.5h11l-1.8 6.5h-7.4zM34 20.5h11l-1.8 6.5h-7.4z'
+    ) +
+    WAVE(32) +
+    WAVE(38.5),
+
+  // ── локации
+  'loc-canal': F(
+    rect(3, 6, 11, 38) +
+      rect(5.5, 9.5, 2.3, 3.4) + rect(9.2, 9.5, 2.3, 3.4) +
+      rect(5.5, 15.5, 2.3, 3.4) + rect(9.2, 15.5, 2.3, 3.4) +
+      rect(5.5, 21.5, 2.3, 3.4) + rect(9.2, 21.5, 2.3, 3.4) +
+      rect(34, 12, 11, 32) +
+      rect(36.5, 15.5, 2.3, 3.4) + rect(40.2, 15.5, 2.3, 3.4) +
+      rect(36.5, 21.5, 2.3, 3.4) + rect(40.2, 21.5, 2.3, 3.4) +
+      'M16 26h16v10.5h-2.2a5.8 5.8 0 0 0-11.6 0H16z'
+  ) + WAVE(41, 16.5, 31.5, 2.6, 2.2, 3.75),
+  'loc-river':
+    F(
+      'M2 27 10.5 13.5 15 19l1.7-2.7 3.3-1.2 2 1.7 2-1.7 3.2 1.2L34 27z' +
+        'M22 8l4.1 6.5-2.1-1.2-2 1.7-2-1.7-2.1 1.2z' +
+        'M40 7l4.5 8H42l4 7H34l4-7h-2.5z' +
+        rect(38.8, 22, 2.4, 5)
+    ) +
+    L(waveD(33, 3, 45, 3.2, 6), 3) +
+    L(waveD(40.5, 3, 45, 3.2, 6), 3),
+  'loc-gorge': F(
+    'M2 12h13.5v7h2.2v7h2v7h2V40h4.6v-7h2v-7h2v-7h2.2v-5H46v30H2z' +
+      'M8 3l3.6 7.4H4.4zM40 5l3.6 7.4h-7.2z'
+  ),
+  'loc-strait':
+    F(
+      'M37 13h4l.4 5.5h-4.8zM36.45 20.7h5.1l.31 4.3h-5.72zM35.98 27.2h6.04l.38 5.3h-6.8z' +
+        rect(36, 7.8, 6, 3.6) +
+        'M35.5 6.3 39 3l3.5 3.3z' +
+        'M31 35.5l3-3h10l3 3z' +
+        'M3 27h25l-3.4 6.5H6.6z' +
+        rect(7, 21, 9.5, 4.4) + rect(10, 16.5, 3.2, 3) + rect(18, 22, 7.5, 3.4)
+    ) +
+    WAVE(38.5, 3, 45) +
+    WAVE(44, 3, 45),
+  'loc-valley':
+    F(
+      circ(36, 9.5, 4.6) +
+        'M2 28v-7c5-7 12-8.5 17-3.5 2 2 3.5 4.5 5 7.5 2.5-3.5 5.5-5.5 9.5-5.5 4.5 0 8.5 2 12.5 5.5V28z' +
+        'M22.2 31.5h3.6v1.2h-3.6zM18.3 35.5h11.4v1.7H18.3zM11.6 41.2h24.8v2.3H11.6z'
+    ) + L('M23 30 7 46M25 30l16 16', 2.2),
+  'loc-lake':
+    F(
+      'M14.78 19a11 11 0 0 1 18.44 0zM13.92 20.6h20.16l.5 1.4H13.42zM13.09 23.6h21.82l.09 1.4H13z' +
+        rect(2, 27, 44, 2.5) +
+        rr(4.4, 9, 3.2, 8.5, 1.6) + rr(40.4, 12.5, 3.2, 7.5, 1.6) +
+        'M8.2 27c0-6 1.6-10.5 4.6-14-1.3 4.4-2.1 9-2.1 14zM39.6 27c0-5-1.2-8.6-3.8-11.4.7 3.6 1.2 7.2 1.2 11.4z'
+    ) +
+    L('M6 27V17M42 27v-7', 1.8) +
+    L('M12 33.5h24M16 38.5h16M20.5 43.5h7', 2.6),
+
+  // ── нагрузки
+  'load-ped': F(person(16.5, 5, 1) + person(32, 15, 0.78)) + L('M21.6 24.5 27.6 27.6', 1.8),
+  'load-car': F(
+    'M4 31v-4.5c0-1.6 1-2.6 2.5-3l5-1 4.7-6.7c.7-1 1.8-1.6 3-1.6H30.5c1.2 0 2.2.5 3 1.3l6.2 6.6 3.3.9c1.3.4 2 1.4 2 2.7V31h-3.5a5.8 5.8 0 0 0-11.5 0H19.2a5.8 5.8 0 0 0-11.5 0z' +
+      'M18.3 21.6 21.2 17h4.5v4.6zM27.8 17h3.1l4.4 4.6h-7.5z' +
+      circ(13.45, 31, 4.3) + circ(13.45, 31, 1.5) +
+      circ(35.95, 31, 4.3) + circ(35.95, 31, 1.5)
+  ),
+  'load-truck': F(
+    rr(3, 9, 27, 22.5, 1.2) +
+      'M32 15.5h6.2c1.2 0 2.2.6 2.8 1.6l3.6 6.2c.3.6.4 1.2.4 1.8v6.4H32z' +
+      'M34.4 18h3.6l3 5.4h-6.6z' +
+      circ(10, 35.8, 3.8) + circ(10, 35.8, 1.3) +
+      circ(19.5, 35.8, 3.8) + circ(19.5, 35.8, 1.3) +
+      circ(38.5, 35.8, 3.8) + circ(38.5, 35.8, 1.3)
+  ),
+  'load-train': F(
+    'M14 4.5h20c3 0 5 2 5 5V33c0 2.5-1.8 4-4 4H13c-2.2 0-4-1.5-4-4V9.5c0-3 2-5 5-5z' +
+      rr(12.8, 9.5, 10.4, 10.5, 1.2) + rr(24.8, 9.5, 10.4, 10.5, 1.2) +
+      circ(15.5, 29, 2.3) + circ(32.5, 29, 2.3) + rect(20, 28, 8, 2.2) +
+      'M14.5 38.5h4.3l-3.5 5H11zM33.5 38.5h-4.3l3.5 5H37z' +
+      rect(5, 43.5, 38, 2.6)
+  ),
+
+  // ── теория
+  'th-history': F(
+    'M3 7h42v14h-3.4v-4.4a3 3 0 0 0-6 0V21h-3.6v-4.4a3 3 0 0 0-6 0V21h-4.2v-4.4a3 3 0 0 0-6 0V21H12.4v-4.4a3 3 0 0 0-6 0V21H3z' +
+      'M3 23h42v21h-3.2V34a5.2 5.2 0 0 0-10.4 0v10h-2.2V34a5.2 5.2 0 0 0-10.4 0v10h-2.2V34A5.2 5.2 0 0 0 6.2 34v10H3z'
+  ),
+  'th-types':
+    F(
+      rect(3, 6, 19, 4) + rect(6.2, 12, 3.4, 9) + rect(15.4, 12, 3.4, 9) +
+        rect(26, 6, 19, 3.6) + 'M26.5 21.5c1.4-7 4.4-10.6 9-10.6s7.6 3.6 9 10.6h-3.8c-1-4.2-2.6-6.6-5.2-6.6s-4.2 2.4-5.2 6.6z' +
+        rect(3, 36.5, 19, 3.6) + rect(26, 38, 19, 3.6)
+    ) +
+    F(rect(6.2, 26.5, 3, 16) + rect(15.8, 26.5, 3, 16)) +
+    L('M3.5 33 7.7 27.5Q12.5 40.5 17.3 27.5l4.2 5.5', 2.2) +
+    L('M27.5 38 31 28.5h9l3.5 9.5M31 28.5l4.5 9.5 4.5-9.5', 2.8),
+  'th-forces': F(
+    rect(15.5, 17.5, 17, 14) +
+      'M2 23h5.5v-4l6 5.5-6 5.5v-4H2zM46 23h-5.5v-4l-6 5.5 6 5.5v-4h5.5z' +
+      'M22.5 2.5h3v6.5h4l-5.5 6.5L18.5 9h4zM22.5 46.5h3V40h4l-5.5-6.5-5.5 6.5h4z'
+  ),
+  'th-loads': F(
+    'M3 30q21 4.5 42 0v4q-21 4.5-42 0z' +
+      'M6.5 36.5 2.5 43h8zM41.5 36.5l-4 6.5h8z' +
+      'M14 29.5 17 15h14l3 14.5z' +
+      circ(24, 10, 5) + circ(24, 10, 2.3)
+  ),
+  'th-materials': F(
+    'M3 6h18v5.5h-6.5v25H21V42H3v-5.5h6.5v-25H3z' +
+      rect(25, 6, 9.2, 5.9) + rect(35.8, 6, 9.2, 5.9) +
+      rect(25, 13.5, 4.4, 5.9) + rect(31, 13.5, 8, 5.9) + rect(40.6, 13.5, 4.4, 5.9) +
+      rect(25, 21, 9.2, 5.9) + rect(35.8, 21, 9.2, 5.9) +
+      rect(25, 28.5, 4.4, 5.9) + rect(31, 28.5, 8, 5.9) + rect(40.6, 28.5, 4.4, 5.9) +
+      rect(25, 36, 9.2, 6) + rect(35.8, 36, 9.2, 6)
+  ),
+  'th-calc': F(
+    'M9 4h20v11h10v29H9z' +
+      'M31 5.5V13h7.5z' +
+      rect(13.5, 9.5, 11, 2.4) + rect(13.5, 15, 11, 2.4) + rect(13.5, 20.5, 21, 2.4) +
+      'M13.5 32 21 39.5 34.5 26l-3-3L21 33.5 16.5 29z'
+  ),
 };
 
 export const ICONS = { ...UI, ...GAME };
 export const isGameIcon = (n) => n in GAME;
 
+// атрибуты внешнего <svg>: у UI-иконок толщина и заливка задаются здесь (CSS может их переопределить)
 export function icon(name, cls = '') {
   const game = isGameIcon(name);
-  return `<svg class="ic ${game ? 'ic-game' : ''} ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  const attrs = game ? '' : ' fill="none" stroke-width="1.6"';
+  return `<svg class="ic ${game ? 'ic-game' : ''} ${cls}"${attrs} aria-hidden="true"><use href="#i-${name}"/></svg>`;
 }
 
 export function injectSprite() {
   const symbols = Object.entries(ICONS)
-    .map(([n, body]) => {
-      const game = isGameIcon(n);
-      return `<symbol id="i-${n}" viewBox="0 0 ${game ? 48 : 24} ${game ? 48 : 24}" stroke="currentColor" stroke-width="${game ? 2.2 : 1.75}" stroke-linecap="round" stroke-linejoin="round">${body}</symbol>`;
-    })
+    .map(([n, body]) =>
+      isGameIcon(n)
+        ? `<symbol id="i-${n}" viewBox="0 0 48 48" fill="currentColor" stroke="none">${body}</symbol>`
+        : `<symbol id="i-${n}" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${body}</symbol>`
+    )
     .join('');
   const div = document.createElement('div');
   div.style.display = 'none';
@@ -104,18 +283,10 @@ export function injectSprite() {
   document.body.prepend(div);
 }
 
-// Логотип игры (знак): стилизованный мост в скруглённом квадрате
-export const LOGO_MARK = `
-<svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
-  <defs>
-    <linearGradient id="lg-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16345C"/><stop offset="1" stop-color="#0A1830"/></linearGradient>
-    <linearGradient id="lg-ac" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFC94A"/><stop offset="1" stop-color="#FF8A1F"/></linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#lg-bg)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.3" fill="none" stroke="#3CC8FF" stroke-opacity=".35" stroke-width="1.5"/>
-  <path d="M17 14v32M47 14v32" stroke="#E8F1FF" stroke-width="4" stroke-linecap="round"/>
-  <path d="M6 34 17 15c5 14 10 18 15 18s10-4 15-18l11 19" fill="none" stroke="url(#lg-ac)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M23 25v13M28 30v8M32 32v6M36 30v8M41 25v13" stroke="#E8F1FF" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round"/>
-  <path d="M6 39h52" stroke="#E8F1FF" stroke-width="3.4" stroke-linecap="round"/>
-  <path d="M9 47c3 0 3-2.2 6-2.2s3 2.2 6 2.2 3-2.2 6-2.2 3 2.2 6 2.2 3-2.2 6-2.2 3 2.2 6 2.2 3-2.2 6-2.2" fill="none" stroke="#3CC8FF" stroke-width="2.2" stroke-linecap="round"/>
+// Логотип игры (знак): белая заливная пиктограмма висячего моста, без подложки
+export const LOGO_MARK = `<svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M13 6.5 16.25 3.5 19.5 6.5V48H13zM44.5 6.5 47.75 3.5 51 6.5V48h-6.5zM14.95 11h2.6v8h-2.6zM46.45 11h2.6v8h-2.6z"/>
+  <path fill="#FFFFFF" d="M2 36h60v7H2zM2 48h60v4.5H2zM9 56.5h46V60H9z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linejoin="round" d="M4 37Q10.5 25 16.25 8Q32 58 47.75 8Q53.5 25 60 37"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="2.2" d="M22.3 23.5v13M27 29.5v7M32 31.5v5M37 29.5v7M41.7 23.5v13"/>
 </svg>`;
