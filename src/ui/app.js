@@ -1,4 +1,6 @@
 // Контроллер интерфейса: экраны, состояние игры, связь с 3D-сценой и расчётом.
+// Оформление версии 2 — sci-fi HUD (docs/style-guide-v2.md): экраны меню со шапкой и строками-списками,
+// игровой HUD конструктора с восьмиугольной рамкой, панелями «ЭТАП» / «РИСКИ» и нижней панелью управления.
 import * as THREE from 'three';
 import { icon, injectSprite, LOGO_MARK } from './icons.js';
 import { LOCATIONS, GROUND, locationById } from '../data/locations.js';
@@ -23,15 +25,99 @@ const GREEN = new THREE.Color(0.1, 1.0, 0.45);
 const AMBER = new THREE.Color(1.0, 0.62, 0.05);
 const CYAN = new THREE.Color(0.25, 0.85, 1.0);
 
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+const num2 = (i) => `${String(i + 1).padStart(2, '0')}.`;
 const starsHtml = (n, total = 3) =>
   `<span class="stars">${Array.from({ length: total }, (_, i) => icon('star', i < n ? 'on' : 'off')).join('')}</span>`;
 const diffHtml = (n) => `<span class="diff">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 const pct = (u) => `${Math.round(u * 100)}%`;
+const uColor = (u) => (u > 1 ? 'var(--red)' : u > 0.8 ? 'var(--orange)' : 'var(--teal)');
+// строка панели свойств: метка … [значение | ед.]; bar — доля для тонкой шкалы внутри поля
+const prop = (label, value, unit = '', { cls = '', bar = null } = {}) =>
+  `<div class="prop ${cls}"><span class="pl">${label}</span><span class="pv">${value}${
+    bar === null ? '' : `<i style="width:${Math.round(clamp(bar, 0.04, 1) * 100)}%"></i>`
+  }</span><span class="pu">${unit}</span></div>`;
+
+const CALC_STEPS = ['Сбор нагрузок', 'Статический расчёт', 'Проверка прочности', 'Прогиб и жёсткость', 'Ветер и сейсмика', 'Основания и опоры'];
+const STAGES = ['Локация', 'Тип моста', 'Нагрузка', 'Расчёт'];
+
+// Настройки (оформление как в референсе: категории карточками и строки параметров)
+const SETTINGS = [
+  {
+    id: 'control',
+    name: 'Управление',
+    icon: 'orbit',
+    desc: 'Камера, мышь и чувствительность',
+    rows: [
+      { k: 'Вращение камеры', type: 'select', opts: ['Левая кнопка', 'Правая кнопка'], v: 0 },
+      { k: 'Сдвиг камеры', type: 'select', opts: ['Правая кнопка', 'Средняя кнопка'], v: 0 },
+      { k: 'Масштаб', type: 'text', v: 'Колесо мыши' },
+      { k: 'Чувствительность', type: 'range', v: 0.6 },
+      { k: 'Инверсия по вертикали', type: 'check', v: false },
+    ],
+    info: ['Вращение камеры', 'Зажмите кнопку мыши и ведите курсор, чтобы осмотреть местность и мост со всех сторон.', 'Колесо мыши приближает камеру к конструкции.'],
+  },
+  {
+    id: 'graphics',
+    name: 'Графика',
+    icon: 'layers',
+    desc: 'Качество, сглаживание и тени',
+    rows: [
+      { k: 'Качество графики', type: 'select', opts: ['Среднее', 'Высокое', 'Ультра'], v: 1 },
+      { k: 'Сглаживание', type: 'select', opts: ['Выкл', 'FXAA', 'SMAA'], v: 2 },
+      { k: 'Тени', type: 'select', opts: ['Низкие', 'Средние', 'Высокие'], v: 2 },
+      { k: 'Автовращение камеры', type: 'check', v: true },
+      { k: 'Подсказки при выборе', type: 'check', v: true },
+    ],
+    info: ['Качество графики', 'Среднее — для ноутбуков и слабых видеокарт.', 'Высокое — мягкие тени и сглаживание.', 'Ультра — максимальная детализация моделей мостов.'],
+  },
+  {
+    id: 'audio',
+    name: 'Звук',
+    icon: 'sound',
+    desc: 'Громкость музыки и эффектов',
+    rows: [
+      { k: 'Общая громкость', type: 'range', v: 0.7 },
+      { k: 'Музыка', type: 'range', v: 0.5 },
+      { k: 'Звуки интерфейса', type: 'check', v: true },
+      { k: 'Звук транспорта', type: 'check', v: true },
+    ],
+    info: ['Общая громкость', 'Регулирует все звуки игры: музыку, щелчки интерфейса и шум транспорта на мосту.'],
+  },
+  {
+    id: 'about',
+    name: 'Об игре',
+    icon: 'info',
+    desc: 'Режим, язык и версия',
+    rows: [
+      { k: 'Режим', type: 'select', opts: ['Ученик', 'Учитель'], v: 0 },
+      { k: 'Язык', type: 'text', v: 'Русский' },
+      { k: 'Версия', type: 'text', v: 'Прототип 2.0' },
+    ],
+    info: ['Мостострой', 'Электронный образовательный ресурс для учащихся 7–11 классов и студентов строительных специальностей.', 'Расчёт — упрощённая учебная модель.'],
+  },
+];
+
+const GLOSSARY = [
+  ['Пролёт', 'расстояние между соседними опорами моста.'],
+  ['Распор', 'горизонтальная сила, с которой арка давит на берега.'],
+  ['Пилон', 'высокая опора, к которой крепятся ванты или кабели.'],
+  ['Прогиб', 'вертикальное перемещение пролёта под нагрузкой.'],
+  ['Запас прочности', 'во сколько раз несущая способность больше нагрузки.'],
+];
 
 export function createApp(engine, { demo = false } = {}) {
   injectSprite();
+  // шрифты загружаются заранее — иначе часть текста ждала бы их при первом показе экрана
+  try {
+    for (const f of ['400 1em Tektur', '500 1em Tektur', '700 1em Tektur', '400 1em Jost', '500 1em Jost', '600 1em Jost'])
+      document.fonts.load(f, 'AБ').catch(() => {});
+  } catch {
+    /* FontFaceSet недоступен */
+  }
   const ui = $('#ui');
   const fadeEl = $('#fade');
+  let vignette = null; // создаётся вместе с разметкой ниже
 
   const state = {
     screen: null,
@@ -48,6 +134,8 @@ export function createApp(engine, { demo = false } = {}) {
     quiz: {},
     read: new Set(['history']),
     progress: demo ? { canal: 3, river: 2 } : loadProgress(),
+    backTo: 'menu',
+    setCat: 'graphics',
   };
 
   const worlds = new Map();
@@ -80,99 +168,87 @@ export function createApp(engine, { demo = false } = {}) {
   const rank = () => (totalStars() < 6 ? 'Инженер-стажёр' : totalStars() < 12 ? 'Инженер II категории' : 'Главный инженер');
 
   // ────────────────────────────── разметка
+  const footBack = (act = 'go" data-to="menu') => `<button class="txt-btn" data-act="${act}">Назад</button>`;
+  const viewHint = `<div class="view-hint">${icon('orbit')}Зажмите кнопку мыши, чтобы осмотреть</div>`;
   ui.innerHTML = `
     <div class="screen" id="scr-menu">
-      <div class="shade"></div>
-      <div class="menu-col">
-        <div class="menu-logo">${LOGO_MARK}<div class="menu-title">МОСТО<span>СТРОЙ</span></div></div>
-        <div class="menu-tag">3D-симулятор инженера-мостостроителя. <b>Выбери местность, подбери тип моста и проверь его расчётом.</b></div>
-        <div class="menu-btns">
-          <button class="menu-btn primary" data-act="go" data-to="locations">${icon('play')}<span>Строить мост<span class="sub">6 локаций с разной географией</span></span>${icon('next', 'go')}</button>
-          <button class="menu-btn" data-act="go" data-to="library">${icon('library')}<span>Библиотека мостов<span class="sub">7 готовых 3D-моделей</span></span>${icon('chevron', 'go')}</button>
-          <button class="menu-btn" data-act="go" data-to="theory">${icon('book')}<span>Теория мостостроения<span class="sub">6 глав с иллюстрациями и тестами</span></span>${icon('chevron', 'go')}</button>
-          <button class="menu-btn" data-act="settings">${icon('settings')}<span>Настройки</span>${icon('chevron', 'go')}</button>
-        </div>
-        <div class="menu-progress" id="menu-stats"></div>
+      <div class="scrim"></div>
+      <div class="corner-logo">${LOGO_MARK}</div>
+      <div class="menu-center">
+        <div class="menu-kicker">Электронный образовательный ресурс</div>
+        <div class="wordmark menu-word">Мостострой</div>
+        <nav class="menu-list">
+          <button class="menu-item primary" data-act="go" data-to="locations">Строительство</button>
+          <button class="menu-item" data-act="go" data-to="library">Библиотека мостов</button>
+          <button class="menu-item" data-act="go" data-to="theory">Теория</button>
+          <button class="menu-item" data-act="settings">Настройки</button>
+        </nav>
       </div>
-      <div class="menu-foot">Электронный образовательный ресурс · <b>Прототип 0.9</b><br>Для учащихся 7–11 классов и студентов строительных специальностей</div>
+      <div class="corner bl" id="menu-stats"></div>
+      <div class="corner br">Прототип <b>2.0</b></div>
     </div>
 
     <div class="screen" id="scr-locations">
-      <div class="panel left">
-        <div class="panel-head">${icon('map')}<span class="label">Выбор локации</span></div>
-        <div class="list scroll" id="loc-list"></div>
-      </div>
-      <div class="view-title"><div class="label" id="loc-view-region"></div><h1 id="loc-view-name"></h1></div>
-      <div class="panel right details" id="loc-details"></div>
-      <div class="view-hint"><span class="chip">${icon('orbit')}Зажмите кнопку мыши, чтобы осмотреть местность</span></div>
+      <div class="side-l rows scroll" id="loc-list"></div>
+      <div class="side-r props" id="loc-details"></div>
+      ${viewHint}
+      <div class="foot">${footBack()}<button class="txt-btn primary" data-act="build">Начать строительство</button></div>
     </div>
 
     <div class="screen" id="scr-library">
-      <div class="panel left">
-        <div class="panel-head">${icon('library')}<span class="label">Библиотека моделей</span></div>
-        <div class="list scroll" id="lib-list"></div>
-      </div>
-      <div class="panel right details" id="lib-details"></div>
-      <div class="panel legend hidden" id="lib-legend">
-        <span><i class="sw" style="background:#2a73ff"></i>Сжатие</span>
-        <span><i class="sw" style="background:#ff4728"></i>Растяжение</span>
-        <span><i class="sw" style="background:linear-gradient(90deg,#ff4728,#8c99a8,#2a73ff)"></i>Изгиб</span>
-        <span><i class="sw" style="background:#8c99a8"></i>Без усилий</span>
-      </div>
+      <div class="side-l rows scroll" id="lib-list"></div>
+      <div class="side-r props" id="lib-details"></div>
+      ${viewHint}
+      <div class="foot">${footBack()}<button class="txt-btn primary" data-act="lib-theory">Подробнее в теории</button></div>
     </div>
 
     <div class="screen" id="scr-theory">
       <div class="veil"></div>
-      <div class="panel left">
-        <div class="panel-head">${icon('book')}<span class="label">Теория мостостроения</span></div>
-        <div class="list scroll" id="th-list"></div>
-      </div>
-      <div class="panel article scroll" id="th-article"></div>
-      <div class="panel right" id="th-side"></div>
+      <div class="ch-col scroll" id="th-list"></div>
+      <div class="article scroll" id="th-article"></div>
+      <div class="side-r props" id="th-side"></div>
+      <div class="foot">${footBack('back')}<button class="txt-btn primary" data-act="chapter" data-id="" id="th-next">Следующая глава</button></div>
     </div>
 
     <div class="screen" id="scr-build">
-      <div class="panel stepper" id="stepper"></div>
-      <div class="panel left" id="build-left">
-        <div class="panel-head">${icon('library')}<span class="label">Шаг 2 · Тип моста</span></div>
-        <div class="grid2 scroll" id="bridge-grid"></div>
-      </div>
-      <div class="panel right" id="build-right"></div>
-      <div class="place-hint" id="place-hint"><div class="ring">${icon('target')}</div><div class="t">Выберите тип моста из библиотеки</div><div class="s">Модель появится над препятствием</div></div>
-      <div class="panel calc-hud hidden" id="calc-hud"></div>
-      <div class="panel gauge hidden" id="gauge"></div>
-      <div class="panel result hidden" id="result"></div>
-      <div class="panel legend hidden" id="stress-legend"><span>Низкие</span><i class="ramp"></i><span>Предельные напряжения</span></div>
       <div class="vignette" id="vignette"></div>
-    </div>
-
-    <div class="topbar hidden" id="topbar">
-      <div class="brand" data-act="go" data-to="menu">${LOGO_MARK}<div><div class="brand-name">МОСТОСТРОЙ</div><div class="brand-sub">Образовательный 3D-симулятор</div></div></div>
-      <div class="nav">
-        <button class="nav-item" data-act="go" data-to="locations" data-nav="locations">${icon('map')}Строительство</button>
-        <button class="nav-item" data-act="go" data-to="library" data-nav="library">${icon('library')}Библиотека мостов</button>
-        <button class="nav-item" data-act="go" data-to="theory" data-nav="theory">${icon('book')}Теория</button>
+      <svg class="hud-frame" id="hud-frame" aria-hidden="true"></svg>
+      <button class="menu-tab" data-act="go" data-to="menu">Меню</button>
+      <div class="hud-top" id="hud-top"></div>
+      <div class="tools" id="build-left">
+        <div class="kicker">Тип моста</div>
+        <div class="tool-grid" id="bridge-grid"></div>
+        <div class="tool-name" id="tool-name"></div>
       </div>
-      <div class="spacer"></div>
-      <span class="chip" id="star-chip"></span>
-      <div class="engineer"><div class="avatar">ИМ</div><div><div class="name">Иван Мостов</div><div class="rank" id="rank"></div></div></div>
-      <button class="btn btn-icon" data-act="settings" title="Настройки">${icon('settings')}</button>
-      <button class="btn btn-icon" data-act="go" data-to="menu" title="Главное меню">${icon('home')}</button>
+      <div class="stage-panel" id="stepper"></div>
+      <div class="props hud-props" id="build-right"></div>
+      <div class="props hud-props hidden" id="result"></div>
+      <div class="risk hidden" id="risk"></div>
+      <div class="place-hint" id="place-hint"><div class="xh"></div><div class="t">Выберите тип моста</div><div class="s">Модель появится над препятствием</div></div>
+      <div class="hud-chips" id="hud-chips"></div>
+      <div class="legend hidden" id="stress-legend"><span>Низкие</span><i class="ramp"></i><span>Предельные напряжения</span></div>
+      <div class="ctrl" id="ctrl"></div>
     </div>
 
-    <div class="panel toast" id="toast"></div>
+    <header class="head hidden" id="head">
+      <button class="logo-btn" data-act="go" data-to="menu" title="Главное меню">${LOGO_MARK}</button>
+      <div class="wordmark">Мостострой</div>
+      <div class="crumbs" id="crumbs"></div>
+    </header>
+
+    <div class="toast" id="toast"></div>
     <div class="modal-wrap" id="settings">
-      <div class="panel modal">
-        <div class="panel-head">${icon('settings')}<span class="label">Настройки</span><button class="btn btn-icon" style="margin-left:auto;height:2.4rem;width:2.4rem" data-act="settings-close">${icon('close')}</button></div>
-        <div class="panel-body">
-          <div class="set-row">${icon('layers')}Качество графики<div class="ctl seg" style="width:15rem"><button>Среднее</button><button class="active">Высокое</button><button>Ультра</button></div></div>
-          <div class="set-row">${icon('sound')}Громкость<div class="ctl range"><i></i><b></b></div></div>
-          <div class="set-row">${icon('hint')}Подсказки при выборе моста<div class="ctl toggle on" style="padding:0;border:0;background:none"><span class="sw"></span></div></div>
-          <div class="set-row">${icon('user')}Режим<div class="ctl seg" style="width:15rem;grid-template-columns:1fr 1fr"><button class="active">Ученик</button><button>Учитель</button></div></div>
-          <div class="set-row" style="border:0">${icon('info')}Язык<div class="ctl chip">Русский</div></div>
-        </div>
-      </div>
+      <header class="head">
+        <div class="corner-logo">${LOGO_MARK}</div>
+        <div class="wordmark">Мостострой</div>
+        <div class="crumbs">Настройки<i>/</i><b id="set-crumb"></b></div>
+      </header>
+      <div class="set-cats" id="set-cats"></div>
+      <div class="set-body"><div class="set-rows" id="set-rows"></div><div class="set-info" id="set-info"></div></div>
+      <div class="foot"><button class="txt-btn" data-act="settings-close">Назад</button><button class="txt-btn primary" data-act="settings-apply">Применить</button></div>
     </div>`;
+
+  vignette = $('#vignette');
 
   // ────────────────────────────── обработчики
   ui.addEventListener('click', (e) => {
@@ -182,6 +258,9 @@ export function createApp(engine, { demo = false } = {}) {
     switch (d.act) {
       case 'go':
         go(d.to);
+        break;
+      case 'back':
+        go(state.backTo || 'menu');
         break;
       case 'loc':
         selectLocation(d.id);
@@ -232,11 +311,28 @@ export function createApp(engine, { demo = false } = {}) {
         nextLocation();
         break;
       case 'settings':
+        renderSettings();
         $('#settings').classList.add('show');
         break;
       case 'settings-close':
         $('#settings').classList.remove('show');
         break;
+      case 'settings-apply':
+        $('#settings').classList.remove('show');
+        toast('Настройки применены', 'check');
+        break;
+      case 'set-cat':
+        state.setCat = d.id;
+        renderSettings();
+        break;
+      case 'set-cycle':
+      case 'set-check': {
+        const row = SETTINGS.find((c) => c.id === state.setCat).rows[+d.i];
+        if (row.type === 'check') row.v = !row.v;
+        else row.v = (row.v + 1) % row.opts.length;
+        renderSettings();
+        break;
+      }
     }
   });
 
@@ -245,7 +341,6 @@ export function createApp(engine, { demo = false } = {}) {
     const t = $('#toast');
     t.innerHTML = `${icon(ic)}${text}`;
     t.classList.add('show');
-    clearTimeout(t._h);
     animate(dur, () => {}).then(() => t.classList.remove('show'));
   }
 
@@ -254,18 +349,81 @@ export function createApp(engine, { demo = false } = {}) {
     await animate(dur, (k) => (fadeEl.style.opacity = String(lerp(from, v, k))));
   }
 
+  const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const rightEdge = (el) => el.offsetLeft + el.offsetWidth;
+
+  // Свободная область конструктора: между плитками слева и слотом правой панели
+  function buildBounds() {
+    return { L: rightEdge($('#build-left')), R: $('#build-right').offsetLeft };
+  }
+
+  // 3D-вид центрируется в свободном пространстве между панелями
   function updateShift() {
-    const scr = $(`#scr-${state.screen}`);
     const W = window.innerWidth;
-    let L = 0;
-    let R = W;
-    if (!scr) return engine.setShift(0);
-    const lp = scr.querySelector('.panel.left:not(.away)');
-    const rp = [...scr.querySelectorAll('.panel.right:not(.away), .panel.result:not(.hidden)')][0];
-    if (lp && state.screen !== 'theory') L = lp.offsetLeft + lp.offsetWidth;
-    if (rp && state.screen !== 'theory') R = rp.offsetLeft;
-    if (state.screen === 'menu') L = W * 0.36;
-    engine.setShift((L + R) / 2 - W / 2);
+    let cx = W / 2;
+    const s = state.screen;
+    if (s === 'locations' || s === 'library') {
+      const p = s === 'locations' ? 'loc' : 'lib';
+      cx = (rightEdge($(`#${p}-list`)) + $(`#${p}-details`).offsetLeft) / 2;
+    } else if (s === 'build') {
+      const { L, R } = buildBounds();
+      cx = (L + R) / 2;
+      $('#scr-build').style.setProperty('--cx', `${cx}px`);
+      drawFrame();
+    }
+    engine.setShift(cx - W / 2);
+  }
+
+  // Восьмиугольная HUD-рамка вокруг моста: разрывы сверху/снизу и там, где к ней «пристыкованы» панели
+  function drawFrame() {
+    const svg = $('#hud-frame');
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const r = remPx();
+    const { L, R } = buildBounds();
+    const cx = (L + R) / 2;
+    const x0 = L + 9.3 * r;
+    const x1 = R - 9.3 * r;
+    const y0 = 5.85 * r;
+    const y1 = H - 6.9 * r;
+    if (x1 - x0 < 10 * r) {
+      svg.innerHTML = '';
+      return;
+    }
+    const c = Math.min(8 * r, (y1 - y0) * 0.18, (x1 - x0) * 0.15);
+    const gT = 12.5 * r;
+    const gB = 17.5 * r;
+    const gap = (el) => {
+      const a = el.offsetTop - 0.9 * r;
+      const b = el.offsetTop + el.offsetHeight + 0.9 * r;
+      return [clamp(a, y0 + c + 4, y1 - c - 4), clamp(b, y0 + c + 4, y1 - c - 4)];
+    };
+    const lg = gap($('#stepper'));
+    const showRisk = state.phase === 'result' && !$('#risk').classList.contains('hidden');
+    const rg = showRisk ? gap($('#risk')) : null;
+    const p = (n) => n.toFixed(1);
+    const sq = (x, y, cls, s = 6) => `<rect class="fm ${cls}" x="${p(x - s / 2)}" y="${p(y - s / 2)}" width="${s}" height="${s}"/>`;
+    const left = `M${p(cx - gT)} ${p(y0)}H${p(x0 + c)}L${p(x0)} ${p(y0 + c)}V${p(lg[0])}M${p(x0)} ${p(lg[1])}V${p(y1 - c)}L${p(x0 + c)} ${p(y1)}H${p(cx - gB)}`;
+    const right =
+      `M${p(cx + gT)} ${p(y0)}H${p(x1 - c)}L${p(x1)} ${p(y0 + c)}` +
+      (rg ? `V${p(rg[0])}M${p(x1)} ${p(rg[1])}` : '') +
+      `V${p(y1 - c)}L${p(x1 - c)} ${p(y1)}H${p(cx + gB)}`;
+    const marks = [
+      sq(cx - gT, y0, ''),
+      sq(cx + gT, y0, 'st'),
+      sq(cx - gB, y1, ''),
+      sq(cx + gB, y1, 'st'),
+      sq(x0, lg[0], ''),
+      sq(x0, lg[1], ''),
+      sq(x0 + c, y0, '', 4),
+      sq(x0, y1 - c, '', 4),
+      sq(x1 - c, y0, 'st', 4),
+      sq(x1, y1 - c, 'st', 4),
+      ...(rg ? [sq(x1, rg[0], 'st'), sq(x1, rg[1], 'st')] : [sq(x1, (lg[0] + lg[1]) / 2, 'st', 4)]),
+    ];
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = `<path class="fl" d="${left}"/><path class="fl st" d="${right}"/>${marks.join('')}`;
+    svg.setAttribute('class', `hud-frame ${state.phase === 'result' && state.result ? state.result.status : ''}`);
   }
 
   function resetFx() {
@@ -277,7 +435,8 @@ export function createApp(engine, { demo = false } = {}) {
     u.uScanX.value = -1e5;
     u.uReveal.value = 1e5;
     u.uScanColor.value.copy(CYAN);
-    $('#vignette').className = 'vignette';
+    vignette.className = 'vignette';
+    vignette.style.opacity = '';
   }
 
   function bridgeExtent(b) {
@@ -292,6 +451,10 @@ export function createApp(engine, { demo = false } = {}) {
     bridgeUniforms.uReveal.value = 1e5;
   }
 
+  function setCrumbs(...parts) {
+    $('#crumbs').innerHTML = parts.map((t, i) => (i === parts.length - 1 && i > 0 ? `<b>${t}</b>` : t)).join('<i>/</i>');
+  }
+
   // ────────────────────────────── навигация
   async function go(screen, opts = {}) {
     if (screen === state.screen && !opts.force) {
@@ -300,9 +463,9 @@ export function createApp(engine, { demo = false } = {}) {
     }
     const prev = state.screen;
     state.screen = screen;
+    if (screen === 'theory' && prev !== 'theory') state.backTo = ['library', 'build', 'locations'].includes(prev) ? prev : 'menu';
     $$('.screen').forEach((s) => s.classList.toggle('active', s.id === `scr-${screen}`));
-    $('#topbar').classList.toggle('hidden', screen === 'menu');
-    $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === (screen === 'build' ? 'locations' : screen)));
+    $('#head').classList.toggle('hidden', !['locations', 'library', 'theory'].includes(screen));
     $('#settings').classList.remove('show');
     refreshHeader();
     if (screen !== 'build') {
@@ -376,27 +539,29 @@ export function createApp(engine, { demo = false } = {}) {
   }
 
   function refreshHeader() {
-    $('#star-chip').innerHTML = `${icon('star')}<b>${totalStars()}</b>&nbsp;/ ${LOCATIONS.length * 3}`;
-    $('#rank').textContent = rank();
+    renderMenu();
   }
 
   // ────────────────────────────── меню
   function renderMenu() {
     const done = Object.keys(state.progress).length;
-    $('#menu-stats').innerHTML = `
-      <div class="stat"><div class="v">${done}<small> / ${LOCATIONS.length}</small></div><div class="k">Локаций пройдено</div></div>
-      <div class="stat"><div class="v">${totalStars()}<small> / ${LOCATIONS.length * 3}</small></div><div class="k">Звёзд получено</div></div>
-      <div class="stat"><div class="v">${state.read.size}<small> / ${THEORY.length}</small></div><div class="k">Глав изучено</div></div>`;
+    const sep = '<span class="sep">/</span>';
+    $('#menu-stats').innerHTML = `${rank()}${sep}Звёзды <b>${totalStars()}/${LOCATIONS.length * 3}</b>${sep}Локации <b>${done}/${LOCATIONS.length}</b>${sep}Теория <b>${state.read.size}/${THEORY.length}</b>`;
   }
 
   // ────────────────────────────── локации
   function renderLocations() {
+    setCrumbs('Строительство', 'Выбор локации');
     $('#loc-list').innerHTML = LOCATIONS.map(
-      (l) => `
-      <div class="card ${l.id === state.locId ? 'active' : ''}" data-act="loc" data-id="${l.id}">
-        <div class="ico-box">${icon(l.icon)}</div>
-        <div><div class="t1">${l.name}</div><div class="t2">Пролёт ${fmt(l.span)} м</div></div>
-        <div class="meta">${diffHtml(l.difficulty)}${starsHtml(state.progress[l.id] || 0)}</div>
+      (l, i) => `
+      <div class="row ${l.id === state.locId ? 'active' : ''}" data-act="loc" data-id="${l.id}">
+        <span class="row-ic">${icon(l.icon)}</span>
+        <div class="row-main">
+          <div class="row-num">${num2(i)}</div>
+          <div class="row-title">${l.name}</div>
+          <div class="row-desc"><div><p class="caps">${l.brief}</p></div></div>
+        </div>
+        <div class="row-meta"><span>${fmt(l.span)} м</span>${starsHtml(state.progress[l.id] || 0)}</div>
       </div>`
     ).join('');
     renderLocDetails();
@@ -404,35 +569,33 @@ export function createApp(engine, { demo = false } = {}) {
 
   function renderLocDetails() {
     const l = locationById(state.locId);
-    $('#loc-view-region').textContent = l.region;
-    $('#loc-view-name').textContent = l.name;
     const piers = l.maxPiers === 0 ? 'нельзя' : `до ${l.maxPiers}`;
     $('#loc-details').innerHTML = `
-      <div class="panel-head">${icon('info')}<span class="label">Условия строительства</span></div>
-      <div class="panel-body scroll" style="flex:1">
-        <h2>${l.name}</h2>
-        <div class="region">${l.region} · сложность ${diffHtml(l.difficulty)}</div>
-        <p>${l.brief}</p>
-        <div class="params">
-          <div class="param">${icon('span')}<div><div class="pv">${fmt(l.span)} м</div><div class="pk">Ширина препятствия</div></div></div>
-          <div class="param">${icon('height')}<div><div class="pv">${fmt(l.height)} м</div><div class="pk">Высота над дном / водой</div></div></div>
-          <div class="param">${icon('flow')}<div><div class="pv">${fmt(l.flow, 1)} м/с</div><div class="pk">Скорость течения</div></div></div>
-          <div class="param">${icon('wind')}<div><div class="pv">${fmt(l.wind)} м/с</div><div class="pk">Расчётный ветер</div></div></div>
-          <div class="param">${icon('quake')}<div><div class="pv">${l.seismic ? `${l.seismic} баллов` : 'нет'}</div><div class="pk">Сейсмичность</div></div></div>
-          <div class="param">${icon('ground')}<div><div class="pv">${GROUND[l.ground].short[0].toUpperCase() + GROUND[l.ground].short.slice(1)}</div><div class="pk">Грунт основания</div></div></div>
-          <div class="param ${l.maxPiers === 0 ? 'bad' : ''}">${icon('pier')}<div><div class="pv">${piers}</div><div class="pk">Промежуточные опоры</div></div></div>
-          <div class="param">${icon('ship')}<div><div class="pv">${l.fairway ? `${fmt(l.fairway)} м` : 'нет'}</div><div class="pk">Судовой ход</div></div></div>
-        </div>
-        <div class="task"><div class="label">${icon('target')}Задание</div>${l.task}</div>
+      <div class="props-head">
+        <div class="kicker" style="display:flex;justify-content:space-between">Условия строительства<span>Сложность${diffHtml(l.difficulty)}</span></div>
+        <h2 class="props-title">${l.name}</h2>
+        <div class="props-sub">${l.region}</div>
       </div>
-      <div class="panel-foot"><button class="btn btn-primary btn-lg btn-block" data-act="build">Начать строительство ${icon('next')}</button></div>`;
+      <div class="props-body">
+        <div class="sec">Параметры местности</div>
+        ${prop('Ширина препятствия', fmt(l.span), 'м')}
+        ${prop('Высота над дном', fmt(l.height), 'м')}
+        ${prop('Скорость течения', fmt(l.flow, 1), 'м/с')}
+        ${prop('Расчётный ветер', fmt(l.wind), 'м/с')}
+        ${prop('Сейсмичность', l.seismic ? fmt(l.seismic) : 'нет', l.seismic ? 'балл' : '')}
+        ${prop('Грунт основания', GROUND[l.ground].short)}
+        ${prop('Опоры в пролёте', piers, '', { cls: l.maxPiers === 0 ? 'bad' : '' })}
+        ${prop('Судовой ход', l.fairway ? fmt(l.fairway) : 'нет', l.fairway ? 'м' : '')}
+        <div class="sec">Задание</div>
+        <p class="txt">${l.task}</p>
+      </div>`;
   }
 
   async function selectLocation(id) {
     if (id === state.locId && engine.world?.id === id) return;
     state.locId = id;
     state.bridgeId = null;
-    $$('#loc-list .card').forEach((c) => c.classList.toggle('active', c.dataset.id === id));
+    $$('#loc-list .row').forEach((c) => c.classList.toggle('active', c.dataset.id === id));
     renderLocDetails();
     await showWorld('locations', state.screen);
   }
@@ -440,10 +603,15 @@ export function createApp(engine, { demo = false } = {}) {
   // ────────────────────────────── библиотека
   function renderLibrary() {
     $('#lib-list').innerHTML = BRIDGES.map(
-      (b) => `
-      <div class="card ${b.id === state.libBridge ? 'active' : ''}" data-act="lib" data-id="${b.id}">
-        <div class="ico-box">${icon(b.icon)}</div>
-        <div><div class="t1">${b.name}</div><div class="t2">${b.spanRange}</div></div>
+      (b, i) => `
+      <div class="row ${b.id === state.libBridge ? 'active' : ''}" data-act="lib" data-id="${b.id}">
+        <span class="row-ic">${icon(b.icon)}</span>
+        <div class="row-main">
+          <div class="row-num">${num2(i)}</div>
+          <div class="row-title">${b.name}</div>
+          <div class="row-desc"><div><p class="caps">${b.summary}</p></div></div>
+        </div>
+        <div class="row-meta"><span>${b.floating ? 'на воде' : `до ${fmt(b.maxSpan)} м`}</span></div>
       </div>`
     ).join('');
     renderLibDetails();
@@ -451,40 +619,41 @@ export function createApp(engine, { demo = false } = {}) {
 
   function renderLibDetails() {
     const b = bridgeById(state.libBridge);
-    const spanTxt = b.floating ? 'не ограничен' : `${fmt(b.maxSpan)} м`;
+    const i = BRIDGES.indexOf(b);
+    setCrumbs('Библиотека мостов', b.name);
     const spanK = b.floating ? 1 : Math.log10(b.maxSpan / 30) / Math.log10(2000 / 30);
-    const bars = [
-      ['Макс. пролёт', spanTxt, spanK],
-      ['Несущая способность', `${b.capacity} кН/м`, b.capacity / 90],
-      ['Ветроустойчивость', `до ${b.windLimit} м/с`, b.windLimit / 50],
-      ['Сейсмостойкость', `${fmt(b.seismicLimit, 1)} балла`, b.seismicLimit / 9],
-      ['Стоимость 1 м', `${fmt(b.costPerM, 1)} млн ₽`, b.costPerM / 4.5],
-    ];
     $('#lib-details').innerHTML = `
-      <div class="panel-head">${icon('info')}<span class="label">Характеристики модели</span></div>
-      <div class="panel-body scroll" style="flex:1">
-        <h2>${b.full}</h2>
-        <div class="region">${b.material}</div>
-        <p>${b.summary}</p>
-        <div class="bars">${bars
-          .map(([k, v, f]) => `<div class="bar-row"><div class="bl">${k}<b>${v}</b></div><div class="bar"><i style="width:${Math.round(clamp(f, 0.04, 1) * 100)}%"></i></div></div>`)
-          .join('')}</div>
-        <div class="pc">
-          <div class="plus"><span class="label">Достоинства</span><ul>${b.pros.map((p) => `<li>${icon('check')}${p}</li>`).join('')}</ul></div>
-          <div class="minus"><span class="label">Ограничения</span><ul>${b.cons.map((p) => `<li>${icon('close')}${p}</li>`).join('')}</ul></div>
-        </div>
-        <div class="examples"><span class="label">Примеры</span><br>${b.examples.join(' · ')}</div>
+      <div class="props-head">
+        <div class="kicker">Модель ${num2(i).slice(0, 2)} / ${String(BRIDGES.length).padStart(2, '0')}</div>
+        <h2 class="props-title sm">${b.full}</h2>
+        <div class="props-sub">${b.material}</div>
       </div>
-      <div class="panel-foot" style="display:flex;flex-direction:column;gap:.6rem">
-        <div class="toggle ${state.libForces ? 'on' : ''}" data-act="lib-forces">${icon('forces')}Схема усилий<span class="sw"></span></div>
-        <button class="btn btn-block" data-act="lib-theory">${icon('book')}Подробнее в теории</button>
+      <div class="props-body">
+        <div class="sec">Характеристики</div>
+        ${prop('Макс. пролёт', b.floating ? 'любой' : fmt(b.maxSpan), b.floating ? '' : 'м', { bar: spanK })}
+        ${prop('Несущая способность', fmt(b.capacity), 'кН/м', { bar: b.capacity / 90 })}
+        ${prop('Ветроустойчивость', fmt(b.windLimit), 'м/с', { bar: b.windLimit / 50 })}
+        ${prop('Сейсмостойкость', fmt(b.seismicLimit, 1), 'балл', { bar: b.seismicLimit / 9 })}
+        ${prop('Стоимость 1 м', fmt(b.costPerM, 1), 'млн ₽', { bar: b.costPerM / 4.5 })}
+        <div class="sec">Достоинства</div>
+        <ul class="plist">${b.pros.map((p) => `<li>${p}</li>`).join('')}</ul>
+        <div class="sec">Ограничения</div>
+        <ul class="plist minus">${b.cons.map((p) => `<li>${p}</li>`).join('')}</ul>
+        <div class="sec">Примеры</div>
+        <p class="txt">${b.examples.join(' · ')}</p>
+        <div class="check-row ${state.libForces ? 'on' : ''}" data-act="lib-forces"><span class="box">${icon('check')}</span>Схема усилий</div>
+        <div class="legend-in ${state.libForces ? '' : 'hidden'}" id="lib-legend">
+          <span><i class="sw" style="background:#2a73ff"></i>Сжатие</span>
+          <span><i class="sw" style="background:#ff4728"></i>Растяжение</span>
+          <span><i class="sw" style="background:linear-gradient(90deg,#ff4728,#8c99a8,#2a73ff)"></i>Изгиб</span>
+          <span><i class="sw" style="background:#8c99a8"></i>Без усилий</span>
+        </div>
       </div>`;
-    $('#lib-legend').classList.toggle('hidden', !state.libForces);
   }
 
   async function selectLibBridge(id) {
     state.libBridge = id;
-    $$('#lib-list .card').forEach((c) => c.classList.toggle('active', c.dataset.id === id));
+    $$('#lib-list .row').forEach((c) => c.classList.toggle('active', c.dataset.id === id));
     renderLibDetails();
     const room = getRoom();
     const b = bridgeById(id);
@@ -496,18 +665,19 @@ export function createApp(engine, { demo = false } = {}) {
   function toggleForces() {
     state.libForces = !state.libForces;
     bridgeUniforms.uViz.value = state.libForces ? 2 : 0;
-    $('#lib-details .toggle').classList.toggle('on', state.libForces);
-    $('#lib-legend').classList.toggle('hidden', !state.libForces);
+    $('#lib-details .check-row')?.classList.toggle('on', state.libForces);
+    $('#lib-legend')?.classList.toggle('hidden', !state.libForces);
   }
 
   // ────────────────────────────── теория
   function renderTheory() {
     $('#th-list').innerHTML = THEORY.map(
       (t, i) => `
-      <div class="card ${t.id === state.theoryId ? 'active' : ''} ${state.read.has(t.id) ? 'done' : ''}" data-act="chapter" data-id="${t.id}">
-        <div class="ico-box">${icon(t.icon)}</div>
-        <div><div class="t1">${t.title}</div><div class="t2">${t.minutes} мин чтения</div></div>
-        <div class="meta"><span class="chapter-num">${state.read.has(t.id) ? icon('check') : i + 1}</span></div>
+      <div class="ch-tile ${t.id === state.theoryId ? 'active' : ''}" data-act="chapter" data-id="${t.id}">
+        ${state.read.has(t.id) ? `<span class="ch-done">${icon('check')}</span>` : ''}
+        ${icon(t.icon)}
+        <div class="ch-num">Глава ${ROMAN[i]}</div>
+        <div class="ch-name">${t.title}</div>
       </div>`
     ).join('');
     renderArticle();
@@ -516,16 +686,22 @@ export function createApp(engine, { demo = false } = {}) {
   function renderArticle() {
     const t = theoryById(state.theoryId);
     const idx = THEORY.indexOf(t);
+    setCrumbs('Теория', `Глава ${ROMAN[idx]}`);
     $('#th-article').innerHTML = `
-      <div class="article-head"><div class="ico-box">${icon(t.icon)}</div><div><div class="label">Глава ${idx + 1} из ${THEORY.length}</div><h1>${t.title}</h1></div></div>
-      <div class="article-body"><p class="lead">${t.lead}</p>${t.body}</div>`;
+      <div class="article-head"><div class="ch">Глава ${ROMAN[idx]}</div><h1>${t.title}</h1></div>
+      <div class="article-body">
+        <div class="meta"><span>${t.minutes} мин чтения</span><span>${state.read.has(t.id) ? 'Глава изучена' : 'Ответь на вопрос справа'}</span></div>
+        <p class="lead">${t.lead}</p>${t.body}
+      </div>`;
     $('#th-article').scrollTop = 0;
+    const next = THEORY[(idx + 1) % THEORY.length];
+    $('#th-next').dataset.id = next.id;
     const q = t.quiz;
     const ans = state.quiz[t.id];
     $('#th-side').innerHTML = `
-      <div class="panel-head">${icon('hint')}<span class="label">Проверь себя</span></div>
-      <div class="panel-body quiz">
-        <div class="q">${q.q}</div>
+      <div class="props-head"><div class="kicker">Проверь себя</div><h2 class="props-title">Тест</h2><div class="props-sub">Глава ${ROMAN[idx]} · один вопрос</div></div>
+      <div class="props-body">
+        <div class="quiz-q">${q.q}</div>
         ${q.options
           .map((o, i) => {
             let cls = '';
@@ -533,15 +709,9 @@ export function createApp(engine, { demo = false } = {}) {
             return `<div class="opt ${cls}" data-act="quiz" data-i="${i}"><span class="dot"></span>${o}</div>`;
           })
           .join('')}
-        <div class="res">${ans === undefined ? '' : ans === q.answer ? '<span style="color:var(--c-ok);font-weight:700">Верно! Глава засчитана.</span>' : '<span style="color:var(--c-fail);font-weight:700">Неверно — перечитай раздел.</span>'}</div>
-      </div>
-      <div class="panel-head" style="border-top:1px solid var(--line)">${icon('book')}<span class="label">Ключевые понятия</span></div>
-      <div class="panel-body glossary scroll" style="flex:1">
-        <div><b>Пролёт</b> — расстояние между соседними опорами моста.</div>
-        <div><b>Распор</b> — горизонтальная сила, с которой арка давит на берега.</div>
-        <div><b>Пилон</b> — высокая опора, к которой крепятся ванты или кабели.</div>
-        <div><b>Прогиб</b> — вертикальное перемещение пролёта под нагрузкой.</div>
-        <div><b>Запас прочности</b> — во сколько раз несущая способность больше нагрузки.</div>
+        <div class="quiz-res">${ans === undefined ? '' : ans === q.answer ? '<span class="ok">Верно — глава засчитана</span>' : '<span class="no">Неверно — перечитай раздел</span>'}</div>
+        <div class="sec">Ключевые понятия</div>
+        <div class="gloss">${GLOSSARY.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('')}</div>
       </div>`;
   }
 
@@ -558,6 +728,33 @@ export function createApp(engine, { demo = false } = {}) {
     renderTheory();
   }
 
+  // ────────────────────────────── настройки
+  function renderSettings() {
+    const cat = SETTINGS.find((c) => c.id === state.setCat);
+    $('#set-crumb').textContent = cat.name;
+    $('#set-cats').innerHTML = SETTINGS.map(
+      (c) => `<div class="set-cat ${c.id === cat.id ? 'active' : ''}" data-act="set-cat" data-id="${c.id}"><div class="cat-ic">${icon(c.icon)}</div><div class="cat-t">${c.name}</div><p class="caps">${c.desc}</p></div>`
+    ).join('');
+    $('#set-rows').innerHTML = cat.rows
+      .map((r, i) => {
+        let v;
+        let act = '';
+        if (r.type === 'select') {
+          v = `<span>${r.opts[r.v]}</span><span class="caret"></span>`;
+          act = 'set-cycle';
+        } else if (r.type === 'range') {
+          v = `<span class="range"><i style="width:${r.v * 100}%"></i><b style="left:${r.v * 100}%"></b></span><span>${Math.round(r.v * 100)}%</span>`;
+        } else if (r.type === 'check') {
+          v = `<span>${r.v ? 'Вкл' : 'Выкл'}</span><span class="box ${r.v ? 'on' : ''}">${icon('check')}</span>`;
+          act = 'set-check';
+        } else v = `<span>${r.v}</span>`;
+        return `<div class="set-row" ${act ? `data-act="${act}" data-i="${i}"` : ''}><div class="sl">${r.k}</div><div class="sv">${v}</div></div>`;
+      })
+      .join('');
+    const [title, ...paras] = cat.info;
+    $('#set-info').innerHTML = `<div class="kicker">Про эту настройку</div><h3>${title}</h3>${paras.map((p) => `<p class="caps">${p}</p>`).join('')}`;
+  }
+
   // ────────────────────────────── конструктор
   function enterBuild() {
     const loc = locationById(state.locId);
@@ -568,37 +765,120 @@ export function createApp(engine, { demo = false } = {}) {
     resetFx();
     bridgeUniforms.uViz.value = 0;
     $('#result').classList.add('hidden');
-    $('#calc-hud').classList.add('hidden');
-    $('#gauge').classList.add('hidden');
+    $('#risk').classList.add('hidden');
     $('#stress-legend').classList.add('hidden');
-    $('#build-left').classList.remove('away');
+    $('#build-left').classList.remove('locked');
     $('#build-right').classList.remove('away');
-    $('#stepper').classList.remove('away');
     renderBuild();
   }
 
+  const stageNum = () => (state.bridgeId ? (state.phase === 'setup' ? 3 : 4) : 2);
+
+  function renderHudTop() {
+    const s = stageNum();
+    $('#hud-top').innerHTML = `<div class="hud-loc">${locationById(state.locId).name}</div><div class="stages">${STAGES.map((t, i) => {
+      const n = i + 1;
+      const cls = n < s || (n === 4 && state.phase === 'result') ? 'done' : n === s ? 'cur' : '';
+      return `<div class="stage-seg ${cls}"><i></i><span>${t}</span></div>`;
+    }).join('')}</div>`;
+  }
+
+  // Панель «ЭТАП»: шаги конструктора, а во время расчёта — шаги проверки
   function renderStepper() {
-    const s = state.bridgeId ? (state.phase === 'setup' ? 3 : 4) : 2;
-    const steps = ['Локация', 'Тип моста', 'Нагрузка', 'Расчёт'];
-    $('#stepper').innerHTML = steps
-      .map((t, i) => {
-        const n = i + 1;
-        const cls = n < s || (n === 4 && state.phase === 'result') ? 'done' : n === s ? 'current' : '';
-        return `${i ? '<span class="step-sep"></span>' : ''}<div class="step ${cls}"><span class="n">${cls === 'done' ? icon('check') : n}</span>${t}${n === 1 ? `: ${locationById(state.locId).name}` : ''}</div>`;
-      })
-      .join('');
+    renderHudTop();
+    const loc = locationById(state.locId);
+    const ck = `<span class="cb">${icon('check')}</span>`;
+    let tab;
+    let body;
+    if (state.phase === 'setup') {
+      const br = state.bridgeId && bridgeById(state.bridgeId);
+      const load = loadById(state.loadId);
+      const inten = INTENSITY.find((i) => i.id === state.intensity);
+      tab = `Этап ${stageNum()}`;
+      const items = [
+        ['done', `Локация: <b>${loc.name}</b>`, 'data-act="go" data-to="locations"'],
+        [br ? 'done' : 'cur', br ? `Тип моста: <b>${br.name}</b>` : 'Выберите тип моста'],
+        [br ? 'cur' : '', `Нагрузка: <b>${load.short} · ${inten.name}</b>`],
+        ['', 'Запустите расчёт'],
+      ];
+      body = `<ul class="tasks">${items.map(([c, t, a = '']) => `<li class="${c}" ${a}>${ck}<span>${t}</span></li>`).join('')}</ul>
+        <div class="stage-task"><div class="kicker">Задание</div><p class="txt">${loc.task}</p></div>`;
+    } else {
+      tab = state.phase === 'calc' ? 'Этап 4 · Расчёт' : 'Этап 4 · Итог';
+      const all = state.phase === 'result';
+      body = `<ul class="tasks">${CALC_STEPS.map((t) => `<li class="cs ${all ? 'done' : ''}">${ck}<span>${t}</span></li>`).join('')}</ul>`;
+      if (all && state.result) body += `<div class="stage-res">Итог<b class="st-${state.result.status}">${STATUS[state.result.status].short}</b></div>`;
+    }
+    $('#stepper').innerHTML = `<div class="tab">${tab}</div><div class="cf">${body}</div>`;
+    if (state.screen === 'build') drawFrame();
+  }
+
+  function renderTools() {
+    $('#bridge-grid').innerHTML = BRIDGES.map(
+      (b) => `<div class="tool ${b.id === state.bridgeId ? 'active' : ''}" data-act="bridge" data-id="${b.id}" data-name="${b.name}">${icon(b.icon)}</div>`
+    ).join('');
+    renderToolName();
+  }
+
+  function renderToolName() {
+    const b = state.bridgeId && bridgeById(state.bridgeId);
+    const el = $('#tool-name');
+    el.className = `tool-name ${b ? '' : 'none'}`;
+    el.innerHTML = b ? `<div class="tn">${b.name}</div><div class="kicker ts">${b.floating ? 'на воде' : `до ${fmt(b.maxSpan)} м`}</div>` : `<div class="tn">Не выбран</div>`;
+  }
+
+  function renderChips() {
+    const loc = locationById(state.locId);
+    const chip = (ic, k, v) => `<div class="hud-chip">${icon(ic)}<div>${k}<b>${v}</b></div></div>`;
+    $('#hud-chips').innerHTML =
+      chip('span', 'Пролёт', `${fmt(loc.span)} м`) +
+      chip('wind', 'Ветер', `${fmt(loc.wind)} м/с`) +
+      chip('quake', 'Сейсмичность', loc.seismic ? `${loc.seismic} баллов` : 'нет') +
+      chip('ground', 'Грунт', GROUND[loc.ground].short);
+    $('#hud-chips').classList.toggle('hidden', state.phase !== 'setup');
+  }
+
+  // Нижняя панель управления: «Рассчитать» → ход расчёта → действия с результатом
+  function renderCtrl() {
+    const br = state.bridgeId && bridgeById(state.bridgeId);
+    const load = loadById(state.loadId);
+    const inten = INTENSITY.find((i) => i.id === state.intensity);
+    const side = (cls, html) => `<div class="ctrl-side ${cls}">${html}</div>`;
+    let html;
+    if (state.phase === 'setup') {
+      html =
+        side('l', br ? `Мост <b>${br.name}</b>` : 'Тип моста не выбран') +
+        `<div class="ctrl-main"><button class="hud-btn primary big" id="btn-calc" data-act="calc" ${br ? '' : 'disabled'}>${icon('calc')}Рассчитать</button></div>` +
+        side('r', `<span class="nc">q</span> = <b>${fmt(load.q * load.dyn * inten.k, 1)}</b> <span class="nc">кН/м</span>`);
+    } else if (state.phase === 'calc') {
+      html =
+        side('l', `${br.name} · ${load.short}`) +
+        `<div class="ctrl-main"><div class="prog"><div class="prog-top"><span id="calc-title">Сканирование конструкции</span><b id="calc-pct">0%</b></div><div class="bar"><i id="calc-bar" style="width:0"></i></div></div></div>` +
+        side('r', `<span class="nc">u</span> = <span class="u-val" id="g-val">0%</span>`);
+    } else {
+      const res = state.result;
+      const fail = res.status === 'fail';
+      const b = (act, ic, t, extra = '') => `<button class="hud-btn" data-act="${act}" ${extra}>${icon(ic)}${t}</button>`;
+      html = `<div class="ctrl-main">${fail ? '' : b('edit', 'back', 'Изменить мост')}${b('stress', 'stress', 'Карта напряжений', 'id="btn-stress"')}${b('retry', 'reset', 'Повторить')}${b(
+        'res-theory',
+        'book',
+        'Теория',
+        `data-id="${res.worst.theory}"`
+      )}${
+        fail
+          ? `<button class="hud-btn primary" data-act="edit">${icon('back')}Изменить мост</button>`
+          : `<button class="hud-btn primary" data-act="next-loc">Далее${icon('next')}</button>`
+      }</div>`;
+    }
+    $('#ctrl').innerHTML = html;
   }
 
   function renderBuild() {
     renderStepper();
-    $('#bridge-grid').innerHTML = BRIDGES.map(
-      (b) => `
-      <div class="tile ${b.id === state.bridgeId ? 'active' : ''}" data-act="bridge" data-id="${b.id}">
-        <span class="check">${icon('check')}</span>
-        ${icon(b.icon)}<div class="t1">${b.name}</div><div class="t2">${b.spanRange}</div>
-      </div>`
-    ).join('');
+    renderTools();
     renderBuildRight();
+    renderChips();
+    renderCtrl();
     $('#place-hint').classList.toggle('hidden', !!state.bridgeId);
   }
 
@@ -608,36 +888,38 @@ export function createApp(engine, { demo = false } = {}) {
     const inten = INTENSITY.find((i) => i.id === state.intensity);
     const q = load.q * load.dyn * inten.k;
     $('#build-right').innerHTML = `
-      <div class="panel-head">${icon('graph')}<span class="label">Шаг 3 · Нагрузка</span></div>
-      <div class="panel-body scroll" style="flex:1">
-        <div class="section"><span class="label">Тип временной нагрузки</span>
-          <div class="loads">${LOADS.map(
-            (l) => `<div class="load-tile ${l.id === state.loadId ? 'active' : ''}" data-act="load" data-id="${l.id}">${icon(l.icon)}${l.short}<small>${l.q} кН/м</small></div>`
-          ).join('')}</div>
-        </div>
-        <div class="section"><span class="label">Интенсивность движения</span>
-          <div class="seg">${INTENSITY.map((i) => `<button class="${i.id === state.intensity ? 'active' : ''}" data-act="intensity" data-id="${i.id}">${i.name}</button>`).join('')}</div>
-          <div class="q-sum"><span class="v">${fmt(q, 1)}</span><span class="k">кН/м — расчётная погонная нагрузка<br>${load.note}</span></div>
-        </div>
-        <div class="section"><span class="label">Условия локации (учитываются автоматически)</span>
-          <div class="cond">
-            <div class="cond-row">${icon('span')}Пролёт<b>${fmt(loc.span)} м</b></div>
-            <div class="cond-row">${icon('wind')}Ветер<b>${loc.wind} м/с</b></div>
-            <div class="cond-row">${icon('quake')}Сейсмичность<b>${loc.seismic ? `${loc.seismic} баллов` : 'нет'}</b></div>
-            <div class="cond-row">${icon('ground')}Грунт<b>${GROUND[loc.ground].short}</b></div>
-            <div class="cond-row">${icon('flow')}Течение<b>${fmt(loc.flow, 1)} м/с</b></div>
-            <div class="cond-row">${icon('pier')}Опоры в пролёте<b>${loc.maxPiers ? `до ${loc.maxPiers}` : 'нельзя'}</b></div>
-          </div>
-        </div>
+      <div class="props-head">
+        <div class="kicker">Параметры расчёта</div>
+        <h2 class="props-title">Нагрузка</h2>
+        <div class="props-sub">${load.name}</div>
       </div>
-      <div class="panel-foot"><button class="btn btn-primary btn-lg btn-block" data-act="calc" ${state.bridgeId ? '' : 'disabled'}>${icon('calc')}Рассчитать мост</button></div>`;
+      <div class="props-body">
+        <div class="sec">Тип нагрузки</div>
+        <div class="loads">${LOADS.map(
+          (l) => `<div class="load-opt ${l.id === state.loadId ? 'active' : ''}" data-act="load" data-id="${l.id}">${icon(l.icon)}<span>${l.short}</span><small>${l.q} кН/м</small></div>`
+        ).join('')}</div>
+        <div class="sec">Интенсивность движения</div>
+        <div class="seg">${INTENSITY.map((i) => `<button class="seg-opt ${i.id === state.intensity ? 'active' : ''}" data-act="intensity" data-id="${i.id}">${i.name}</button>`).join('')}</div>
+        <div class="sec">Расчётная нагрузка</div>
+        ${prop('Нагрузка <span class="nc">q</span>', fmt(q, 1), 'кН/м', { cls: 'hi' })}
+        <p class="q-note">${load.note}</p>
+        <div class="sec">Условия локации</div>
+        ${prop('Пролёт', fmt(loc.span), 'м')}
+        ${prop('Ветер', fmt(loc.wind), 'м/с')}
+        ${prop('Сейсмичность', loc.seismic ? fmt(loc.seismic) : 'нет', loc.seismic ? 'балл' : '')}
+        ${prop('Грунт', GROUND[loc.ground].short)}
+        ${prop('Течение', fmt(loc.flow, 1), 'м/с')}
+        ${prop('Опоры в пролёте', loc.maxPiers ? `до ${loc.maxPiers}` : 'нельзя', '', { cls: loc.maxPiers ? '' : 'bad' })}
+      </div>`;
   }
 
   async function chooseBridge(id) {
     if (state.phase !== 'setup') return;
     state.bridgeId = id;
-    $$('#bridge-grid .tile').forEach((t) => t.classList.toggle('active', t.dataset.id === id));
+    $$('#bridge-grid .tool').forEach((t) => t.classList.toggle('active', t.dataset.id === id));
+    renderToolName();
     renderStepper();
+    renderCtrl();
     $('#place-hint').classList.add('hidden');
     renderBuildRight();
     const w = engine.world;
@@ -652,15 +934,17 @@ export function createApp(engine, { demo = false } = {}) {
     state.loadId = id;
     engine.world.setSurface?.(id === 'rail' ? 'rail' : 'road');
     renderBuildRight();
+    renderStepper();
+    renderCtrl();
   }
 
   function setIntensity(id) {
     if (state.phase !== 'setup') return;
     state.intensity = id;
     renderBuildRight();
+    renderStepper();
+    renderCtrl();
   }
-
-  const CALC_STEPS = ['Сбор нагрузок', 'Статический расчёт', 'Проверка прочности', 'Прогиб и жёсткость', 'Ветер и сейсмика', 'Основания и опоры'];
 
   async function runCalc() {
     if (!state.bridgeId || busy) return;
@@ -678,26 +962,24 @@ export function createApp(engine, { demo = false } = {}) {
     bridgeUniforms.uViz.value = 0;
     w.traffic.clear();
     $('#result').classList.add('hidden');
+    $('#risk').classList.add('hidden');
     $('#stress-legend').classList.add('hidden');
-    $('#build-left').classList.add('away');
+    $('#build-left').classList.add('locked');
     $('#build-right').classList.add('away');
     renderStepper();
+    renderChips();
+    renderCtrl();
     updateShift();
 
-    const hud = $('#calc-hud');
-    hud.innerHTML = `
-      <div class="calc-top"><div class="spin"></div><div><div class="label">${br.full} · ${load.short.toLowerCase()}</div><h3 id="calc-title">Идёт расчёт конструкции…</h3></div><div class="pct" id="calc-pct">0%</div></div>
-      <div class="progress"><i id="calc-bar"></i></div>
-      <div class="calc-steps">${CALC_STEPS.map((s) => `<div class="cs"><span class="d">${icon('check')}</span>${s}</div>`).join('')}</div>`;
-    hud.classList.remove('hidden');
-    const gauge = $('#gauge');
-    gauge.innerHTML = `<div class="label">Коэффициент использования</div><div class="gv" id="g-val">0%</div><div class="gk">u = воздействие / несущая способность</div><div class="bar"><i id="g-bar" style="width:0"></i></div><div class="chip load-chip">${icon(load.icon === 'load-train' ? 'graph' : 'graph')}q = ${fmt(res.q, 1)} кН/м</div>`;
-    gauge.classList.remove('hidden');
-
-    const steps = $$('.cs', hud);
+    // ссылки берутся один раз: даже если панель перерисуют, анимация расчёта не сломается
+    const steps = $$('#stepper .cs');
+    const bar = $('#calc-bar');
+    const pctEl = $('#calc-pct');
+    const titleEl = $('#calc-title');
+    const gVal = $('#g-val');
     const setProgress = (p) => {
-      $('#calc-bar').style.width = `${(p * 100).toFixed(1)}%`;
-      $('#calc-pct').textContent = `${Math.round(p * 100)}%`;
+      bar.style.width = `${(p * 100).toFixed(1)}%`;
+      pctEl.textContent = `${Math.round(p * 100)}%`;
       const n = p * CALC_STEPS.length;
       steps.forEach((s, i) => {
         s.classList.toggle('done', i < Math.floor(n) || p >= 1);
@@ -705,11 +987,8 @@ export function createApp(engine, { demo = false } = {}) {
       });
     };
     const setGauge = (u) => {
-      const col = u > 1 ? 'var(--c-fail)' : u > 0.8 ? 'var(--c-warn)' : 'var(--c-ok)';
-      $('#g-val').textContent = pct(u);
-      $('#g-val').style.color = col;
-      $('#g-bar').style.width = `${Math.min(100, (u / 1.25) * 100)}%`;
-      $('#g-bar').style.background = col;
+      gVal.textContent = pct(u);
+      gVal.style.color = uColor(u);
     };
 
     const cam = w.cam;
@@ -730,7 +1009,7 @@ export function createApp(engine, { demo = false } = {}) {
       );
     }
     bridgeUniforms.uScanX.value = -1e5;
-    $('#calc-title').textContent = 'Испытание нагрузкой…';
+    titleEl.textContent = 'Испытание нагрузкой';
     w.startTraffic(load.id);
     const Ls = (b.spanB - b.spanA) / b.spans;
     const stiff = res.checks.find((c) => c.id === 'stiffness').u;
@@ -747,7 +1026,7 @@ export function createApp(engine, { demo = false } = {}) {
     );
     setProgress(1);
     setGauge(res.maxU);
-    hud.classList.add('hidden');
+    titleEl.textContent = 'Расчёт завершён';
 
     state.phase = 'result';
     renderStepper();
@@ -767,52 +1046,81 @@ export function createApp(engine, { demo = false } = {}) {
       refreshHeader();
     }
     await animate(0.5, () => {});
-    gauge.classList.add('hidden');
     renderResult(res, loc, br, load);
+    renderCtrl();
     $('#result').classList.remove('hidden');
+    $('#risk').classList.remove('hidden');
     updateShift();
     busy = false;
   }
 
+  // Что можно сделать: подсказки по не пройденным проверкам
+  function advice(res, loc, br, load) {
+    const out = [];
+    for (const c of [...res.checks].filter((x) => x.u > 1).sort((a, b) => b.u - a.u)) {
+      let a = '';
+      if (c.id === 'span')
+        a = loc.maxPiers === 0 ? 'Перекрыть препятствие одним пролётом: арочный, вантовый или висячий мост.' : 'Выбрать схему с бóльшим пролётом.';
+      else if (c.id === 'strength') a = load.id === 'rail' ? 'Для поездов нужна жёсткая схема — ферма или балка.' : 'Снизить интенсивность движения или выбрать более несущую схему.';
+      else if (c.id === 'stiffness') a = 'Нужна более жёсткая конструкция — ферма или арка.';
+      else if (c.id === 'wind') a = 'Выбрать аэродинамически устойчивую схему — ферму или арку.';
+      else if (c.id === 'seismic') a = 'Выбрать схему с большей сейсмостойкостью.';
+      else if (c.id === 'ground')
+        a = br.floating
+          ? 'Понтоны годятся только для тихой воды на малой высоте.'
+          : br.needsRock
+            ? 'Арке нужны скальные берега — выбрать безраспорную схему.'
+            : 'Убрать опоры из русла — нужен один большой пролёт.';
+      else if (c.id === 'fairway') a = 'Освободить судовой ход — пролёт без опор в русле.';
+      if (a && !out.includes(a)) out.push(a);
+    }
+    return out.slice(0, 2);
+  }
+
   function renderResult(res, loc, br, load) {
     const st = STATUS[res.status];
-    const cls = { ok: 'res-ok', warn: 'res-warn', fail: 'res-fail' }[res.status];
-    const badge = { ok: 'ok', warn: 'warning', fail: 'fail' }[res.status];
     const order = [...res.checks].sort((a, b) => b.u - a.u);
-    const el = $('#result');
-    el.className = `panel result ${cls}`;
-    el.innerHTML = `
-      <div class="res-head">
-        <div class="status"><div class="badge">${icon(badge)}</div><div><h2>${st.label}</h2><div class="sub">${br.full} · ${loc.name}</div></div></div>
-        <div class="kpis">
-          <div class="kpi"><div class="v k-val">${fmt(res.safety, 2)}</div><div class="k">Запас прочности K</div></div>
-          <div class="kpi"><div class="v">${fmt(res.q, 1)}</div><div class="k">Нагрузка, кН/м</div></div>
-          <div class="kpi"><div class="v">${formatCost(res.cost).replace(' ₽', '')}</div><div class="k">Смета, ₽</div></div>
-        </div>
+    const passed = res.checks.filter((c) => c.u <= 1).length;
+    const n = res.checks.length;
+    $('#result').innerHTML = `
+      <div class="props-head">
+        <div class="kicker">Результат расчёта</div>
+        <h2 class="props-title st-${res.status}">${st.short}</h2>
+        <div class="props-sub">${br.full}<br><b>${loc.name}</b></div>
       </div>
-      <div class="panel-body scroll" style="flex:1">
-        <div class="verdict">${icon(res.status === 'fail' ? 'warning' : 'hint')}<div>${res.verdict}${
-          res.status !== 'fail' ? `<div style="margin-top:.4rem">${starsHtml(res.stars)}</div>` : ''
-        }</div></div>
-        <div class="checks">${order
-          .map((c) => {
-            const s = c.u > 1 ? 'fail' : c.u > 0.8 ? 'warn' : 'ok';
-            const ic = s === 'fail' ? 'close' : s === 'warn' ? 'warning' : 'check';
-            return `<div class="chk ${s}"><div class="row">${icon(ic)}${c.name}<span class="pct">${pct(c.u)}</span></div><div class="bar"><i style="width:${Math.min(100, (c.u / 1.25) * 100)}%"></i></div><div class="txt">${s === 'fail' ? c.fail : c.text}</div></div>`;
-          })
-          .join('')}</div>
-      </div>
-      <div class="panel-foot res-actions">
-        <button class="btn" data-act="edit">${icon('back')}Изменить мост</button>
-        <button class="btn" data-act="stress" id="btn-stress">${icon('stress')}Карта напряжений</button>
-        <button class="btn" data-act="retry">${icon('reset')}Повторить</button>
-        <button class="btn" data-act="res-theory" data-id="${res.worst.theory}">${icon('book')}Теория</button>
-        ${
-          res.status === 'fail'
-            ? `<button class="btn btn-primary" data-act="edit">${icon('library')}Выбрать другой тип моста</button>`
-            : `<button class="btn btn-primary" data-act="next-loc">Следующая локация ${icon('next')}</button>`
-        }
-      </div>`;
+      <div class="sum"><div class="sum-row"><span>Пройдено ${passed} из ${n} проверок</span><span>[${Math.round((passed / n) * 100)}%]</span></div><div class="bar"><i style="width:${(passed / n) * 100}%;background:${
+        passed === n ? 'var(--teal)' : 'var(--blue)'
+      }"></i></div></div>
+      <div class="props-body">${order
+        .map((c) => {
+          const s = c.u > 1 ? 'fail' : c.u > 0.8 ? 'warn' : 'ok';
+          const ic = s === 'fail' ? 'close' : s === 'warn' ? 'warning' : 'check';
+          return `<div class="chk ${s}"><div class="chk-row">${icon(ic)}${c.name}<span class="pct">${pct(c.u)}</span></div><div class="bar"><i style="width:${Math.min(100, (c.u / 1.25) * 100)}%"></i></div><div class="chk-txt">${
+            s === 'fail' ? c.fail : c.text
+          }</div></div>`;
+        })
+        .join('')}</div>`;
+
+    const risk = $('#risk');
+    risk.className = `risk ${res.status}`;
+    if (res.status === 'fail') {
+      risk.innerHTML = `<div class="tab r">Риски</div><div class="cf cf-l">
+        <div class="r-title">${st.label}</div>
+        <h4>Что происходит</h4><p>${res.verdict}</p>
+        <h4>Что можно сделать</h4><ul>${advice(res, loc, br, load)
+          .map((a) => `<li>${a}</li>`)
+          .join('')}</ul></div>`;
+    } else {
+      risk.innerHTML = `<div class="tab r">Итог</div><div class="cf cf-l">
+        <div class="r-title">${st.label}</div>
+        ${starsHtml(res.stars)}
+        <p>${res.verdict}</p>
+        <div class="kpi3">
+          <div><div class="v">${fmt(res.safety, 2)}</div><div class="k">Запас K</div></div>
+          <div><div class="v">${fmt(res.q, 1)}</div><div class="k">q, кН/м</div></div>
+          <div><div class="v">${formatCost(res.cost).replace(' ₽', '')}</div><div class="k">Смета, ₽</div></div>
+        </div></div>`;
+    }
   }
 
   function toggleStress() {
@@ -820,8 +1128,7 @@ export function createApp(engine, { demo = false } = {}) {
     bridgeUniforms.uViz.value = state.stressMap ? 1 : 0;
     bridgeUniforms.uStressScale.value = clamp(state.result?.maxU ?? 0.6, 0.35, 1.4);
     $('#stress-legend').classList.toggle('hidden', !state.stressMap);
-    $('#btn-stress')?.classList.toggle('btn-primary', false);
-    $('#btn-stress').style.borderColor = state.stressMap ? 'var(--c-accent-2)' : '';
+    $('#btn-stress')?.classList.toggle('on', state.stressMap);
   }
 
   function backToSetup() {
@@ -831,8 +1138,9 @@ export function createApp(engine, { demo = false } = {}) {
     bridgeUniforms.uViz.value = 0;
     engine.world.traffic.clear();
     $('#result').classList.add('hidden');
+    $('#risk').classList.add('hidden');
     $('#stress-legend').classList.add('hidden');
-    $('#build-left').classList.remove('away');
+    $('#build-left').classList.remove('locked');
     $('#build-right').classList.remove('away');
     renderBuild();
     const w = engine.world;
@@ -856,6 +1164,7 @@ export function createApp(engine, { demo = false } = {}) {
       u.uInflate.value = clamp(engine.world.S * 0.0045, 0.22, 0.9);
     }
     if (fx.mode === 'fail') {
+      vignette.style.opacity = (0.775 + 0.225 * Math.sin(t * 5.24)).toFixed(3);
       u.uGlowColor.value.copy(RED);
       u.uGlow.value = 1.5 + 0.8 * Math.sin(t * 6.0);
       u.uShake.value = 0.3 + 0.2 * Math.max(0, 1 - (t - fx.t0) / 2);
@@ -880,6 +1189,7 @@ export function createApp(engine, { demo = false } = {}) {
   }
 
   window.addEventListener('resize', () => updateShift());
+  renderSettings();
 
   return {
     state,

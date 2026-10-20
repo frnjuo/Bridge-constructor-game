@@ -56,6 +56,8 @@ const run = (code) => page.evaluate(`(() => { const a = window.MOSTOSTROY.app; $
 for (const spec of specs) {
   const [kind, a1, a2, a3, a4] = spec.split(':');
   const t0 = Date.now();
+  // предыдущий кадр мог оставить незавершённый расчёт (спецификация calc) — дожидаемся его
+  for (let i = 0; i < 20 && (await page.evaluate(() => window.MOSTOSTROY.app.isBusy())); i++) await adv(1);
   if (kind === 'menu') {
     run(`a.go('menu', { force: true });`);
     await adv(3);

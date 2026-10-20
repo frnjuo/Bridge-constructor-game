@@ -2,13 +2,13 @@
 // подписи поясняют возможности ресурса. Работает в реальном времени (?demo) и покадрово (?demo&capture).
 import * as THREE from 'three';
 import { wait, animate, ease, clock } from '../core/clock.js';
-import { icon, LOGO_MARK } from '../ui/icons.js';
 
 const $ = (s) => document.querySelector(s);
 
 const CURSOR_SVG = `<svg viewBox="0 0 32 32" width="100%" height="100%"><path d="M6 3.5 25.5 17l-8.6 1.4 4.9 9.3-3.6 1.9-4.9-9.4L6.6 26z" fill="#fff" stroke="#0b1626" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="ripple"></span>`;
 
-const HOVERABLE = '.btn, .card, .tile, .menu-btn, .nav-item, .load-tile, .seg button, .opt, .toggle, .brand';
+// всё кликабельное в интерфейсе помечено data-act — курсор подсвечивает его так же, как :hover
+const HOVERABLE = '[data-act]';
 
 export function runDemo(app, engine, { capture = false } = {}) {
   const state = { done: false, events: [] };
@@ -119,6 +119,9 @@ export function runDemo(app, engine, { capture = false } = {}) {
   const uiEl = $('#ui');
   const setUi = (o) => (uiEl.style.opacity = String(o));
 
+  const TITLE = (kicker, sub, extra = '') =>
+    `<div class="tc-kicker">${kicker}</div><h1 class="wordmark">Мостострой</h1><div class="tc-line"></div><div class="tc-sub">${sub}</div>${extra}`;
+
   async function script() {
     // ── 0. Заставка
     setUi(0);
@@ -126,11 +129,7 @@ export function runDemo(app, engine, { capture = false } = {}) {
     await wait(0.2);
     engine.jumpTo(new THREE.Vector3(-70, 20, 62), new THREE.Vector3(40, 46, 0));
     engine.setOrbit(0.045);
-    await titleCard(
-      `${LOGO_MARK}<h1>МОСТО<span>СТРОЙ</span></h1><p>3D-симулятор инженера-мостостроителя</p>
-       <div class="feats"><span class="feat">${icon('book')}Электронный образовательный ресурс</span></div>`,
-      4.6
-    );
+    await titleCard(TITLE('Электронный образовательный ресурс', '3D-симулятор инженера-мостостроителя'), 4.6);
     engine.flyTo(new THREE.Vector3(-118, 22, 132), new THREE.Vector3(38, 40, 0), 2.2);
     await wait(0.5);
     await animate(0.8, (k) => setUi(k));
@@ -138,86 +137,91 @@ export function runDemo(app, engine, { capture = false } = {}) {
     // ── 1. Главное меню → библиотека
     await wait(0.6);
     await show();
-    await moveTo('#scr-menu .menu-btn.primary', 1.0);
+    await moveTo('#scr-menu .menu-item[data-to="locations"]', 1.0);
     await wait(0.6);
-    await moveTo('#scr-menu .menu-btn:nth-child(3)', 0.6);
+    await moveTo('#scr-menu .menu-item[data-to="theory"]', 0.6);
     await wait(0.4);
-    await click('#scr-menu .menu-btn:nth-child(2)', { move: 0.5 });
+    await click('#scr-menu .menu-item[data-to="library"]', { move: 0.5 });
     await wait(0.9);
-    caption('Библиотека: 7 готовых 3D-моделей мостов', 1);
+    caption('Библиотека — 7 моделей мостов', '01');
     await wait(1.2);
-    await click('#lib-list .card[data-id="arch"]');
+    await click('#lib-list .row[data-id="arch"]');
     await wait(2.0);
-    await click('#lib-list .card[data-id="cable"]');
+    await click('#lib-list .row[data-id="cable"]');
     await wait(1.6);
-    await click('#lib-details .toggle');
-    caption('Схема усилий: сжатие и растяжение элементов', 1);
+    await click('#lib-details .check-row');
+    caption('Схема усилий: сжатие и растяжение', '01');
     await wait(2.2);
-    await click('#lib-list .card[data-id="truss"]');
+    await click('#lib-list .row[data-id="truss"]');
     await wait(2.4);
-    await click('#lib-list .card[data-id="suspension"]');
-    await wait(2.4);
+    await click('#lib-list .row[data-id="suspension"]');
+    await wait(2.0);
 
     // ── 2. Теория
-    await click('#topbar .nav-item[data-nav="theory"]');
-    caption('Теория мостостроения с иллюстрациями и тестами', 2);
+    await click('#scr-library .txt-btn.primary');
+    caption('Теория с иллюстрациями и тестами', '02');
     await wait(1.0);
-    await click('#th-list .card[data-id="forces"]');
+    await click('#th-list .ch-tile[data-id="forces"]');
     await wait(0.8);
     await moveTo('#th-article', 0.6);
     await scrollEl('#th-article', 380, 2.6);
     await wait(0.4);
     await click('#th-side .opt[data-i="1"]');
-    await wait(1.6);
-
-    // ── 3. Локации
-    await click('#topbar .nav-item[data-nav="locations"]');
-    caption('6 локаций с разной географической ситуацией', 3);
     await wait(1.4);
-    await click('#loc-list .card[data-id="strait"]');
-    await wait(2.4);
-    await click('#loc-list .card[data-id="river"]');
-    await wait(2.4);
-    await click('#loc-list .card[data-id="gorge"]');
-    await wait(2.6);
-    await moveTo('#loc-details .param.bad', 0.8);
+
+    // ── 3. Локации (через главное меню)
+    hideCaption();
+    await click('#head .logo-btn', { move: 0.8 });
     await wait(1.0);
-    await click('#loc-details .btn-primary');
+    await click('#scr-menu .menu-item[data-to="locations"]', { move: 0.7 });
+    caption('6 локаций с разной географией', '03');
+    await wait(1.4);
+    await click('#loc-list .row[data-id="strait"]');
+    await wait(2.4);
+    await click('#loc-list .row[data-id="river"]');
+    await wait(2.4);
+    await click('#loc-list .row[data-id="gorge"]');
+    await wait(2.6);
+    await moveTo('#loc-details .prop.bad', 0.8);
+    await wait(1.0);
+    await click('#scr-locations .txt-btn.primary');
     await wait(1.0);
 
     // ── 4. Конструктор: неверный выбор
-    caption('Выбираем тип моста и нагрузку', 4);
+    caption('Выбор типа моста и нагрузки', '04');
     await wait(0.6);
-    await click('#bridge-grid .tile[data-id="beam"]');
+    await click('#bridge-grid .tool[data-id="beam"]');
     await wait(1.8);
-    await click('#build-right .load-tile[data-id="trucks"]');
+    await click('#build-right .load-opt[data-id="trucks"]');
     await wait(0.6);
-    await click('#build-right .seg button[data-id="high"]', { move: 0.6 });
+    await click('#build-right .seg-opt[data-id="high"]', { move: 0.6 });
     await wait(0.7);
-    await click('#build-right .btn-primary');
-    caption('Расчёт конструкции и испытание нагрузкой', 5);
+    await click('#btn-calc');
+    caption('Расчёт и испытание нагрузкой', '05');
     await moveTo({ x: window.innerWidth * 0.5, y: window.innerHeight * 0.62 }, 1.0);
     await until(() => app.state.phase === 'result' && !app.isBusy());
     mark('fail');
-    caption('Мост не подходит — система подсвечивает его красным', 5);
+    caption('Мост не подходит — отказ подсвечен красным', '05');
     await wait(2.6);
-    await moveTo('#result .chk.fail', 1.0);
-    await wait(2.4);
+    await moveTo('#risk .cf', 1.0);
+    await wait(1.4);
+    await moveTo('#result .chk.fail', 0.9);
+    await wait(1.6);
 
     // ── 5. Исправление
-    await click('#result .btn-primary');
-    caption('Подбираем подходящий тип — арочный мост на скальных берегах', 6);
+    await click('#ctrl .hud-btn.primary');
+    caption('Арочный мост на скальных берегах', '06');
     await wait(1.2);
-    await click('#bridge-grid .tile[data-id="arch"]');
+    await click('#bridge-grid .tool[data-id="arch"]');
     await wait(2.2);
-    await click('#build-right .btn-primary');
+    await click('#btn-calc');
     await moveTo({ x: window.innerWidth * 0.48, y: window.innerHeight * 0.66 }, 1.0);
     await until(() => app.state.phase === 'result' && !app.isBusy());
     mark('success');
-    caption('Проверка пройдена — зелёное свечение и оценка решения', 6);
+    caption('Проверка пройдена — оценка решения', '06');
     await wait(3.0);
     await click('#btn-stress');
-    caption('Карта напряжений в элементах моста', 7);
+    caption('Карта напряжений в элементах моста', '07');
     engine.setOrbit(0.06);
     await wait(3.6);
     await hide();
@@ -230,13 +234,16 @@ export function runDemo(app, engine, { capture = false } = {}) {
     engine.setOrbit(0.05);
     engine.flyTo(new THREE.Vector3(-96, 26, 118), new THREE.Vector3(30, 44, 0), 6, ease.out);
     await titleCard(
-      `${LOGO_MARK}<h1>МОСТО<span>СТРОЙ</span></h1><p>Учись проектировать мосты — от теории до расчёта</p>
-       <div class="feats">
-         <span class="feat">${icon('map')}6 локаций</span>
-         <span class="feat">${icon('library')}7 моделей мостов</span>
-         <span class="feat">${icon('book')}Теория и тесты</span>
-         <span class="feat">${icon('calc')}Расчёт и визуализация</span>
-       </div>`
+      TITLE(
+        'Учись проектировать мосты',
+        'От теории до расчёта',
+        `<div class="feats">
+           <span class="feat"><b>6</b>локаций</span>
+           <span class="feat"><b>7</b>моделей мостов</span>
+           <span class="feat"><b>6</b>глав теории</span>
+           <span class="feat"><b>4</b>типа нагрузки</span>
+         </div>`
+      )
     );
     await wait(5.0);
     await app.fadeTo(1, 1.2);
