@@ -27,9 +27,9 @@ function standalone(name, color = FG, size) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${s} ${s}" ${attrs}>${body}</svg>\n`;
 }
 
-const DIRS = { 'br-': 'bridges', 'loc-': 'locations', 'load-': 'loads', 'th-': 'theory' };
+const DIRS = { 'br-': 'bridges', 'loc-': 'locations', 'load-': 'loads', 'th-': 'theory', 'set-': 'settings' };
 const dirOf = (name) => Object.entries(DIRS).find(([p]) => name.startsWith(p))?.[1] ?? 'ui';
-const groups = { bridges: [], locations: [], loads: [], theory: [], ui: [] };
+const groups = { bridges: [], locations: [], loads: [], theory: [], settings: [], ui: [] };
 const written = new Set();
 for (const name of Object.keys(ICONS)) {
   const dir = dirOf(name);
@@ -48,8 +48,9 @@ const LABELS = {
   'loc-canal': 'Городской канал', 'loc-river': 'Бурная река', 'loc-gorge': 'Горное ущелье', 'loc-strait': 'Морской пролив', 'loc-valley': 'Широкая долина', 'loc-lake': 'Озёрная протока',
   'load-ped': 'Пешеходы', 'load-car': 'Легковые', 'load-truck': 'Грузовые', 'load-train': 'Поезд',
   'th-history': 'История', 'th-types': 'Типы мостов', 'th-forces': 'Усилия', 'th-loads': 'Нагрузки', 'th-materials': 'Материалы', 'th-calc': 'Расчёт',
+  'set-control': 'Управление', 'set-graphics': 'Графика', 'set-sound': 'Звук', 'set-about': 'Об игре',
 };
-const TITLES = { bridges: 'Мосты', locations: 'Локации', loads: 'Нагрузки', theory: 'Теория', ui: 'Интерфейс' };
+const TITLES = { bridges: 'Мосты', locations: 'Локации', loads: 'Нагрузки', theory: 'Теория', settings: 'Настройки', ui: 'Интерфейс' };
 const SELECTED = 'br-suspension';
 
 // шрифты версии 2: пары latin + cyrillic с unicode-range (docs/style-guide-v2.md §3)
@@ -147,7 +148,7 @@ h3{margin:0 0 12px;font:400 13px/1 'Tektur',sans-serif;letter-spacing:.16em;text
 
 <h2>Игровые пиктограммы <small>48×48 · заливка цветом текста</small></h2>
 <div class="groups">
-${['bridges', 'loads', 'locations', 'theory']
+${['bridges', 'loads', 'locations', 'theory', 'settings']
   .map((g) => `<div><h3>${TITLES[g]}</h3><div class="row">${groups[g].map(gameTile).join('')}</div></div>`)
   .join('\n')}
 </div>

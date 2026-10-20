@@ -49,7 +49,7 @@ const SETTINGS = [
   {
     id: 'control',
     name: 'Управление',
-    icon: 'orbit',
+    icon: 'set-control',
     desc: 'Камера, мышь и чувствительность',
     rows: [
       { k: 'Вращение камеры', type: 'select', opts: ['Левая кнопка', 'Правая кнопка'], v: 0 },
@@ -63,7 +63,7 @@ const SETTINGS = [
   {
     id: 'graphics',
     name: 'Графика',
-    icon: 'layers',
+    icon: 'set-graphics',
     desc: 'Качество, сглаживание и тени',
     rows: [
       { k: 'Качество графики', type: 'select', opts: ['Среднее', 'Высокое', 'Ультра'], v: 1 },
@@ -77,7 +77,7 @@ const SETTINGS = [
   {
     id: 'audio',
     name: 'Звук',
-    icon: 'sound',
+    icon: 'set-sound',
     desc: 'Громкость музыки и эффектов',
     rows: [
       { k: 'Общая громкость', type: 'range', v: 0.7 },
@@ -90,7 +90,7 @@ const SETTINGS = [
   {
     id: 'about',
     name: 'Об игре',
-    icon: 'info',
+    icon: 'set-about',
     desc: 'Режим, язык и версия',
     rows: [
       { k: 'Режим', type: 'select', opts: ['Ученик', 'Учитель'], v: 0 },
@@ -645,7 +645,7 @@ export function createApp(engine, { demo = false } = {}) {
           <div class="row-title">${l.name}</div>
           <div class="row-desc"><div><p class="caps">${l.brief}</p></div></div>
         </div>
-        <div class="row-meta"><span>${fmt(l.span)} м</span>${starsHtml(state.progress[l.id] || 0)}</div>
+        <div class="row-meta"><span>${fmt(l.span)} <span class="nc">м</span></span>${starsHtml(state.progress[l.id] || 0)}</div>
       </div>`
     ).join('');
     renderLocDetails();
@@ -695,7 +695,7 @@ export function createApp(engine, { demo = false } = {}) {
           <div class="row-title">${b.name}</div>
           <div class="row-desc"><div><p class="caps">${b.summary}</p></div></div>
         </div>
-        <div class="row-meta"><span>${b.floating ? 'на воде' : `до ${fmt(b.maxSpan)} м`}</span></div>
+        <div class="row-meta"><span>${b.floating ? 'на воде' : `до ${fmt(b.maxSpan)} <span class="nc">м</span>`}</span></div>
       </div>`
     ).join('');
     renderLibDetails();
@@ -727,9 +727,9 @@ export function createApp(engine, { demo = false } = {}) {
         <p class="txt">${b.examples.join(' · ')}</p>
         <div class="check-row ${state.libForces ? 'on' : ''}" data-act="lib-forces"><span class="box">${icon('check')}</span>Схема усилий</div>
         <div class="legend-in ${state.libForces ? '' : 'hidden'}" id="lib-legend">
-          <span><i class="sw" style="background:#2a73ff"></i>Сжатие</span>
-          <span><i class="sw" style="background:#ff4728"></i>Растяжение</span>
-          <span><i class="sw" style="background:linear-gradient(90deg,#ff4728,#8c99a8,#2a73ff)"></i>Изгиб</span>
+          <span><i class="sw" style="background:var(--compress)"></i>Сжатие</span>
+          <span><i class="sw" style="background:var(--tension)"></i>Растяжение</span>
+          <span><i class="sw" style="background:linear-gradient(90deg,var(--tension),#8c99a8,var(--compress))"></i>Изгиб</span>
           <span><i class="sw" style="background:#8c99a8"></i>Без усилий</span>
         </div>
       </div>`;
@@ -908,15 +908,15 @@ export function createApp(engine, { demo = false } = {}) {
     const b = state.bridgeId && bridgeById(state.bridgeId);
     const el = $('#tool-name');
     el.className = `tool-name ${b ? '' : 'none'}`;
-    el.innerHTML = b ? `<div class="tn">${b.name}</div><div class="kicker ts">${b.floating ? 'на воде' : `до ${fmt(b.maxSpan)} м`}</div>` : `<div class="tn">Не выбран</div>`;
+    el.innerHTML = b ? `<div class="tn">${b.name}</div><div class="kicker ts">${b.floating ? 'на воде' : `до ${fmt(b.maxSpan)} <span class="nc">м</span>`}</div>` : `<div class="tn">Не выбран</div>`;
   }
 
   function renderChips() {
     const loc = locationById(state.locId);
     const chip = (ic, k, v) => `<div class="hud-chip">${icon(ic)}<div>${k}<b>${v}</b></div></div>`;
     $('#hud-chips').innerHTML =
-      chip('span', 'Пролёт', `${fmt(loc.span)} м`) +
-      chip('wind', 'Ветер', `${fmt(loc.wind)} м/с`) +
+      chip('span', 'Пролёт', `${fmt(loc.span)} <span class="nc">м</span>`) +
+      chip('wind', 'Ветер', `${fmt(loc.wind)} <span class="nc">м/с</span>`) +
       chip('quake', 'Сейсмичность', loc.seismic ? `${loc.seismic} баллов` : 'нет') +
       chip('ground', 'Грунт', GROUND[loc.ground].short);
     $('#hud-chips').classList.toggle('hidden', state.phase !== 'setup');
@@ -980,7 +980,7 @@ export function createApp(engine, { demo = false } = {}) {
       <div class="props-body">
         <div class="sec">Тип нагрузки</div>
         <div class="loads">${LOADS.map(
-          (l) => `<div class="load-opt ${l.id === state.loadId ? 'active' : ''}" data-act="load" data-id="${l.id}">${icon(l.icon)}<span>${l.short}</span><small>${l.q} кН/м</small></div>`
+          (l) => `<div class="load-opt ${l.id === state.loadId ? 'active' : ''}" data-act="load" data-id="${l.id}">${icon(l.icon)}<span>${l.short}</span><small>${l.q} <span class="nc">кН/м</span></small></div>`
         ).join('')}</div>
         <div class="sec">Интенсивность движения</div>
         <div class="seg">${INTENSITY.map((i) => `<button class="seg-opt ${i.id === state.intensity ? 'active' : ''}" data-act="intensity" data-id="${i.id}">${i.name}</button>`).join('')}</div>
@@ -1204,7 +1204,7 @@ export function createApp(engine, { demo = false } = {}) {
         <p>${res.verdict}</p>
         <div class="kpi3">
           <div><div class="v">${fmt(res.safety, 2)}</div><div class="k">Запас K</div></div>
-          <div><div class="v">${fmt(res.q, 1)}</div><div class="k">q, кН/м</div></div>
+          <div><div class="v">${fmt(res.q, 1)}</div><div class="k"><span class="nc">q, кН/м</span></div></div>
           <div><div class="v">${formatCost(res.cost).replace(' ₽', '')}</div><div class="k">Смета, ₽</div></div>
         </div></div>`;
     }

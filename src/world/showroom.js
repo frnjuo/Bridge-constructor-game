@@ -37,7 +37,7 @@ export function createShowroom(renderer) {
   grid.repeat.set(40, 40);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(1600, 1600),
-    new THREE.MeshStandardMaterial({ map: grid, roughness: 0.55, metalness: 0.35, color: 0xb8c8de })
+    new THREE.MeshStandardMaterial({ map: grid, roughness: 0.9, metalness: 0, color: 0xb8c8de })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.6;

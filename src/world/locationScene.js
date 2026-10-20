@@ -841,7 +841,7 @@ export function createLocationWorld(loc, renderer) {
   const tile = Math.max(40, Math.round(Rd / 6 / 10) * 10);
   const floorSize = Rd * 14;
   grid.repeat.set(floorSize / tile, floorSize / tile);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSize, floorSize), new THREE.MeshStandardMaterial({ map: grid, roughness: 0.6, metalness: 0.3, color: 0xb8c8de }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSize, floorSize), new THREE.MeshStandardMaterial({ map: grid, roughness: 0.9, metalness: 0, color: 0xb8c8de }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = look.base - 0.05;
   floor.receiveShadow = true;

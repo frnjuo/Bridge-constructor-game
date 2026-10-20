@@ -6,9 +6,9 @@ const svgBeam = `
     <marker id="arD" viewBox="0 0 10 10" refX="5" refY="9" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 0 L5 10z" fill="currentColor"/></marker>
   </defs>
   <g fill="none" stroke="currentColor" stroke-width="2">
-    <path d="M40 60 Q280 120 520 60" stroke="var(--c-accent)" stroke-width="3" stroke-dasharray="6 6"/>
+    <path d="M40 60 Q280 120 520 60" stroke="#C9C9CC" stroke-width="3" stroke-dasharray="6 6"/>
   </g>
-  <rect x="40" y="70" width="480" height="40" rx="4" fill="var(--c-panel-3)" stroke="currentColor" stroke-width="2"/>
+  <rect x="40" y="70" width="480" height="40" fill="var(--c-panel-3)" stroke="currentColor" stroke-width="2"/>
   <rect x="40" y="70" width="480" height="13" fill="var(--c-compress)" opacity=".55"/>
   <rect x="40" y="97" width="480" height="13" fill="var(--c-tension)" opacity=".55"/>
   <path d="M60 130 l-18 32 h36z M500 130 l-18 32 h36z" fill="var(--c-panel-3)" stroke="currentColor" stroke-width="2" transform="translate(0 -20)"/>
@@ -27,7 +27,7 @@ const svgArch = `
   <path d="M30 170 H110 V150 Q280 10 450 150 V170 H530" fill="none" stroke="currentColor" stroke-width="2"/>
   <path d="M110 150 Q280 10 450 150" fill="none" stroke="var(--c-compress)" stroke-width="12" opacity=".6"/>
   <path d="M20 170 h90 v30 h-90z M450 170 h90 v30 h-90z" fill="var(--c-panel-3)" stroke="currentColor" stroke-width="2"/>
-  <g stroke="var(--c-accent)" stroke-width="3" marker-end="url(#arA)">
+  <g stroke="#C9C9CC" stroke-width="3" marker-end="url(#arA)">
     <line x1="150" y1="140" x2="90" y2="176"/><line x1="410" y1="140" x2="470" y2="176"/>
   </g>
   <g stroke="currentColor" stroke-width="2.4" marker-end="url(#arA)"><line x1="280" y1="0" x2="280" y2="56"/></g>
@@ -50,10 +50,10 @@ const svgSusp = `
 
 const svgSafety = `
 <svg class="diagram" viewBox="0 0 560 170" role="img" aria-label="Коэффициент использования">
-  <rect x="30" y="40" width="500" height="26" rx="13" fill="var(--c-panel-3)"/>
-  <rect x="30" y="40" width="300" height="26" rx="13" fill="var(--c-ok)"/>
-  <rect x="30" y="100" width="500" height="26" rx="13" fill="var(--c-panel-3)"/>
-  <rect x="30" y="100" width="500" height="26" rx="13" fill="var(--c-fail)"/>
+  <rect x="30" y="49" width="500" height="8" fill="#444"/>
+  <rect x="30" y="49" width="300" height="8" fill="var(--c-ok)"/>
+  <rect x="30" y="109" width="500" height="8" fill="#444"/>
+  <rect x="30" y="109" width="500" height="8" fill="var(--c-fail)"/>
   <line x1="430" y1="28" x2="430" y2="140" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/>
   <text x="434" y="24" class="d-lbl">u = 1 (предел)</text>
   <text x="30" y="88" class="d-lbl">u = 0,6 → запас прочности K ≈ 1,7</text>
@@ -102,7 +102,7 @@ export const THEORY = [
         </tbody>
       </table>
       <p>Если промежуточные опоры ставить можно, длинный переход делят на несколько коротких пролётов — так строят <b>виадуки</b>. Если нельзя (глубокое ущелье, бурная река, фарватер) — нужна схема, перекрывающая всё расстояние одним пролётом.</p>
-      <div class="t-note"><b>В игре:</b> библиотека содержит 7 моделей — по одной на каждый тип. Открой её, чтобы рассмотреть мосты в 3D и включить схему усилий.</div>`,
+      <div class="t-note"><b>В игре</b>библиотека содержит 7 моделей — по одной на каждый тип. Открой её, чтобы рассмотреть мосты в 3D и включить схему усилий.</div>`,
     quiz: {
       q: 'Какой тип моста позволяет перекрыть самый большой пролёт?',
       options: ['Арочный', 'Вантовый', 'Висячий'],
@@ -148,7 +148,7 @@ export const THEORY = [
       </ul>
       <h3>Климатические и особые воздействия</h3>
       <p>Ветер давит на пролёт и может вызвать опасные колебания. В сейсмических районах (7–9 баллов) применяют сейсмоизоляцию и усиленные опоры. На реках учитывают давление льда и размыв дна у опор.</p>
-      <div class="t-note"><b>В игре:</b> ты выбираешь тип и интенсивность движения, а ветер, сейсмичность и грунт задаёт сама локация.</div>`,
+      <div class="t-note"><b>В игре</b>ты выбираешь тип и интенсивность движения, а ветер, сейсмичность и грунт задаёт сама локация.</div>`,
     quiz: {
       q: 'Что учитывает динамический коэффициент?',
       options: ['Вес снега', 'Раскачивание пролёта движущимся транспортом', 'Температуру стали'],
@@ -197,7 +197,7 @@ export const THEORY = [
       </ul>
       <h3>Урок Такома-Нэрроуз</h3>
       <p>В 1940 году висячий мост Такома-Нэрроуз в США разрушился при ветре всего около 19 м/с: узкое и гибкое пролётное строение вошло в автоколебания (флаттер). С тех пор все большие мосты продувают в аэродинамических трубах.</p>
-      <div class="t-note"><b>В игре:</b> если хотя бы одна проверка даёт u &gt; 1, мост подсвечивается <span class="c-fail">красным</span> и показывает причину отказа.</div>`,
+      <div class="t-note"><b>В игре</b>если хотя бы одна проверка даёт u &gt; 1, мост подсвечивается <span class="c-fail">красным</span> и показывает причину отказа.</div>`,
     quiz: {
       q: 'Чему равен запас прочности K, если коэффициент использования u = 0,5?',
       options: ['0,5', '1', '2'],
