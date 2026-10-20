@@ -143,9 +143,9 @@ export function gridTexture() {
     512,
     512,
     (g, w, h) => {
-      g.fillStyle = '#0b1726';
+      g.fillStyle = '#0a0d13';
       g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(86,170,255,.16)';
+      g.strokeStyle = 'rgba(62,109,211,.18)';
       g.lineWidth = 1;
       for (let i = 0; i <= w; i += 32) {
         g.beginPath();
@@ -157,10 +157,37 @@ export function gridTexture() {
         g.lineTo(w, i + 0.5);
         g.stroke();
       }
-      g.strokeStyle = 'rgba(86,170,255,.38)';
+      g.strokeStyle = 'rgba(62,109,211,.42)';
       g.lineWidth = 2;
       g.strokeRect(1, 1, w - 2, h - 2);
     },
     {}
   ));
+}
+
+// Борта макета: тонкие горизонтальные полосы-слои (умножаются на цвет материала)
+export function strataTexture() {
+  return (cache.strata ||= canvasTex(8, 128, (g, w, h) => {
+    g.fillStyle = '#9c9c9c';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, w, 2);
+    g.fillStyle = '#6e6e6e';
+    g.fillRect(0, 2, w, 3);
+    g.fillStyle = '#c8c8c8';
+    g.fillRect(0, 64, w, 1);
+  }));
+}
+
+// Подъездная дорога макета: тёмная полоса с тонкими линиями разметки (без шума)
+export function laneTexture() {
+  return (cache.lane ||= canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#2c3038';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c9ced8';
+    g.fillRect(0, 14, w, 4);
+    g.fillRect(0, h - 18, w, 4);
+    g.fillStyle = '#9aa1ad';
+    for (let x = 0; x < w; x += 128) g.fillRect(x + 16, h / 2 - 2, 72, 4);
+  }));
 }

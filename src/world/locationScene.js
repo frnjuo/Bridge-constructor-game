@@ -1,149 +1,815 @@
-// Генерация 3D-локаций: рельеф, вода, небо, растительность и детали окружения.
+// 3D-локации в виде абстрактного макета («диорамы»): рельеф уступами-слоями на плите
+// конечного размера, полупрозрачная вода-плита, сетка-пол студии и минимум простых деталей.
+// Подробно моделируются только мосты — всё остальное лишь задаёт форму местности.
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBridge } from './bridges.js';
 import { createWater } from './water.js';
 import { bridgeUniforms, deflectAt } from './materials.js';
 import { Traffic } from './vehicles.js';
-import { fbm, ridged, sstep, clamp, lerp, mulberry32, perlin } from './noise.js';
-import { roadTexture, railTexture, windowsTexture, graniteTexture, cloudTexture, concreteTexture } from './textures.js';
+import { fbm, sstep, clamp, lerp, mulberry32, perlin } from './noise.js';
+import { gridTexture, strataTexture, laneTexture, railTexture } from './textures.js';
 
-// Визуальный стиль локаций
-const STYLE = {
+// ───────── палитра макета (см. docs/style-guide-v2.md, раздел 7)
+const COL = {
+  bg: 0x07090d,
+  bed: 0x1a2130, // дно под водой
+  land: 0x2b3240, // верх суши
+  high: 0x414a5c, // верхние уступы
+  rock: 0x3a4252, // скальные стенки уступов
+  side: 0x3d475c, // борта плиты (вместе с текстурой слоёв дают ≈ #1E2430)
+  road: 0x1d222b, // полотно подъезда
+  tree: 0x3a4a5a,
+  block: 0x353d4c, // кварталы и дома
+  roof: 0x495366,
+  hull: 0x46505f,
+  light: 0x8c96a8,
+  rim: 0x3e6dd3,
+  water: 0x0e2546,
+};
+
+// Отметки уступов: base…to с шагом step
+const steps = (from, step, to) => {
+  const a = [];
+  for (let y = from; y <= to + 1e-6; y += step) a.push(+y.toFixed(3));
+  return a;
+};
+
+// Параметры макета для каждой локации: X, Z — полуразмеры плиты, nx, nz — сетка рельефа,
+// base — низ плиты, levels — отметки уступов, flow — линии течения на воде.
+const LOOK = {
   canal: {
-    W: 9, size: 760, res: 230, turbidity: 4, rayleigh: 1.6, sunColor: 0xffc890, sunI: 2.6, hemi: [0xbfd4ff, 0x6b5a48, 0.75],
-    fog: 0xd7b99c, horizon: 0xe7c7a6, zenith: 0x6e8fbf, deep: 0x0a2423, shallow: 0x2a4f48, foam: 0, flow: 0.25, wave: 0.03, nstr: 0.35, scale: 1.2,
+    W: 9, X: 124, Z: 100, nx: 62, nz: 50, base: -10, strata: 2.4,
+    levels: [-3, 4.2],
+    flow: { speed: 1.4, density: 0.16, lane: 1.6 },
   },
   river: {
-    W: 9, size: 900, res: 256, turbidity: 2.2, rayleigh: 1.1, sunColor: 0xfff1d8, sunI: 3.0, hemi: [0xb9d3ff, 0x4b5a3a, 0.7],
-    fog: 0xb9cde0, horizon: 0xc8d9ea, zenith: 0x5a86c4, deep: 0x123c3e, shallow: 0x4f8c86, foam: 0.85, flow: 3.2, wave: 0.12, nstr: 1.0, scale: 1.0,
+    W: 9, X: 186, Z: 150, nx: 96, nz: 78, base: -12, strata: 3.4,
+    levels: [-3.6, -1.6, 0.5, 3.3, 6.1, 9, 12.55, ...steps(16.5, 4, 60)],
+    flow: { speed: 9, density: 0.88, lane: 1.3 },
   },
   gorge: {
-    W: 9, size: 1100, res: 280, turbidity: 2.0, rayleigh: 0.9, sunColor: 0xfff3e0, sunI: 3.2, hemi: [0xb6cfff, 0x5a4a3c, 0.65],
-    fog: 0xaec3da, horizon: 0xc2d4e8, zenith: 0x4a78bb, deep: 0x10353a, shallow: 0x3f7d7a, foam: 0.6, flow: 2.2, wave: 0.08, nstr: 0.9, scale: 1.2,
+    W: 9, X: 232, Z: 180, nx: 96, nz: 76, base: -14, strata: 6.5,
+    levels: [-2, 7.5, 16.5, 25.5, 34.5, 43.5, 52.5, 60.5, 66, 69.55, ...steps(78, 9, 140)],
+    flow: { speed: 6, density: 0.62, lane: 1.2 },
   },
   strait: {
-    W: 11, size: 2000, res: 320, turbidity: 2.6, rayleigh: 1.2, sunColor: 0xffd9a8, sunI: 2.8, hemi: [0xc4d8ff, 0x51604a, 0.7],
-    fog: 0xc9c7c6, horizon: 0xd8cfc6, zenith: 0x5c86c0, deep: 0x082a40, shallow: 0x1f5a74, foam: 0.12, flow: 0.4, wave: 0.55, nstr: 0.7, scale: 0.45,
+    W: 11, X: 430, Z: 330, nx: 96, nz: 80, base: -32, strata: 5,
+    levels: [-22, -12, -4, 1.2, 7.5, 14, 21.5, 29.55, ...steps(37, 8, 120)],
+    flow: { speed: 2.4, density: 0.16, lane: 5.5 },
   },
   valley: {
-    W: 9, size: 1300, res: 280, turbidity: 3.2, rayleigh: 1.4, sunColor: 0xffd2a0, sunI: 2.8, hemi: [0xc2d6ff, 0x5c6a3a, 0.72],
-    fog: 0xd4c4ad, horizon: 0xe2cfb5, zenith: 0x6589c2, deep: 0x1c3b33, shallow: 0x4d7a62, foam: 0.1, flow: 0.6, wave: 0.03, nstr: 0.5, scale: 1.2,
+    W: 9, X: 350, Z: 250, nx: 96, nz: 72, base: -10, strata: 4,
+    levels: [-1.2, 0.4, 4, 8, 12, 16, 20, 23.55, ...steps(27.5, 4, 90)],
+    flow: { speed: 2.2, density: 0.3, lane: 0.9 },
   },
   lake: {
-    W: 9, size: 1300, res: 280, turbidity: 7, rayleigh: 2.6, sunColor: 0xffb070, sunI: 2.4, hemi: [0xb0c4f0, 0x4a3d34, 0.7],
-    fog: 0xd9a888, horizon: 0xf0b58a, zenith: 0x5d76b0, deep: 0x0d2230, shallow: 0x2d4e5c, foam: 0, flow: 0.08, wave: 0.04, nstr: 0.25, scale: 0.8,
+    W: 9, X: 330, Z: 260, nx: 96, nz: 76, base: -20, strata: 4,
+    levels: [-14, -8, -3, 0.8, 1.75, 4.5, ...steps(8, 4, 60)],
+    flow: { speed: 0.5, density: 0.08, lane: 4.5 },
   },
 };
 
-const C = (hex) => new THREE.Color(hex);
-const PAL = {
-  grass: C(0x56732f), grass2: C(0x3e5a26), dry: C(0x8c8a4c), rock: C(0x6f6a63), rock2: C(0x4c4743), rockRed: C(0x8a6650),
-  sand: C(0xc6b48a), snow: C(0xf1f4f8), mud: C(0x4a4032), gravel: C(0x8c8478), pave: C(0x8f8b86), field1: C(0xb8a24a),
-  field2: C(0x6f9a3c), field3: C(0x8d7a4c), forest: C(0x2f4a24), reed: C(0x9a8f52),
-};
-
-// ───────── высота рельефа
-function makeHeight(kind, S, bankY, D, W) {
+// ───────── рельеф (гладкая функция; на макете она нарезается на уступы)
+function makeBase(kind, S, bankY) {
   const half = S / 2;
-  let base;
-  const islands = [
-    { x: -60, z: -640, r: 130, h: 52 },
-    { x: 190, z: 600, r: 90, h: 34 },
-    { x: -420, z: 420, r: 120, h: 40 },
-  ];
   switch (kind) {
     case 'canal':
-      base = (x, z) => (Math.abs(x) < half + 0.2 ? -3 : bankY + perlin(x * 0.05, z * 0.05) * 0.04);
-      break;
+      return (x) => (Math.abs(x) < half + 0.2 ? -3 : bankY);
     case 'river':
-      base = (x, z) => {
+      return (x, z) => {
         const m = 9 * Math.sin(z * 0.011) * sstep(40, 170, Math.abs(z));
         const ax = Math.abs(x - m);
         const rw = half * 0.72;
-        const n = fbm(x * 0.03, z * 0.03, 4);
-        if (ax < rw) return -2.6 + n * 1.4 + sstep(rw - 9, rw, ax) * 2.8;
+        const n = fbm(x * 0.03, z * 0.03, 3);
+        if (ax < rw) return -2.6 + n * 1.8 + sstep(rw - 9, rw, ax) * 2.8;
         if (ax < half + 4) {
           const t = (ax - rw) / (half + 4 - rw);
-          return lerp(0.2, bankY, sstep(0, 1, t)) + n * 2.5 * (1 - t) + ridged(x * 0.08, z * 0.08, 3) * 2.2;
+          return lerp(0.2, bankY, sstep(0, 1, t)) + n * 2 * (1 - t);
         }
         const d = ax - half - 4;
-        return bankY + d * 0.16 + fbm(x * 0.011, z * 0.011, 5) * 46 * sstep(0, 140, d) + n * 2.5;
+        const hill = fbm(x * 0.008 + 3.1, z * 0.008, 2);
+        return bankY + d * 0.1 + Math.max(0, hill + 0.15) * 52 * sstep(0, 110, d);
       };
-      break;
     case 'gorge':
-      base = (x, z) => {
+      return (x, z) => {
         const az = Math.abs(z);
-        const xs = x - fbm(z * 0.006, 3.3, 3) * 30 * sstep(30, 170, az);
+        const xs = x - fbm(z * 0.006, 3.3, 2) * 30 * sstep(30, 170, az);
         const ax = Math.abs(xs);
-        const inner = 8 + fbm(z * 0.02, 1.1, 2) * 4;
-        const n = ridged(x * 0.035, z * 0.035, 4);
-        const wall = half + 2 + fbm(z * 0.01, 9.1, 3) * 14 * sstep(40, 160, az);
-        if (ax < inner) return -1.5 + perlin(x * 0.1, z * 0.1);
+        const inner = 9 + fbm(z * 0.02, 1.1, 2) * 4;
+        const n = fbm(x * 0.03, z * 0.03, 2);
+        const wall = half + 2 + fbm(z * 0.01, 9.1, 2) * 14 * sstep(40, 160, az);
+        if (ax < inner) return -1.5 + perlin(x * 0.1, z * 0.1) * 0.4;
         if (ax < wall) {
           const t = (ax - inner) / (wall - inner);
-          let y = bankY * (0.12 * t + 0.88 * Math.pow(t, 2.1));
-          y = lerp(y, Math.floor(y / 9) * 9 + 9 * sstep(0.55, 1, (y / 9) % 1), 0.45);
-          return y + (n - 0.55) * 10 * Math.sin(Math.PI * t);
+          return bankY * (0.12 * t + 0.88 * Math.pow(t, 2.1)) + n * 7 * Math.sin(Math.PI * t);
         }
         const d = ax - wall;
-        return bankY + 1 + sstep(0, 260, d) * 110 * (0.35 + ridged(x * 0.005, z * 0.005, 5)) + n * 7 * sstep(0, 40, d);
+        return bankY + 1 + sstep(30, 190, d) * 64 * clamp(0.35 + fbm(x * 0.006 + 1.3, z * 0.006, 2) * 1.3, 0, 1);
       };
-      break;
     case 'strait':
-      base = (x, z) => {
+      return (x, z) => {
         const az = Math.abs(z);
-        const shore = half + 6 + fbm(z * 0.006, 7.7, 4) * 90 * sstep(40, 300, az);
+        const shore = half + 6 + sstep(60, 330, az) * 60 + fbm(z * 0.006, 7.7, 2) * 50 * sstep(40, 300, az);
         const ax = Math.abs(x);
-        const n = fbm(x * 0.01, z * 0.01, 5);
-        let h;
-        if (ax < shore - 16) h = -22;
-        else if (ax < shore) h = lerp(-22, 1.2, sstep(shore - 16, shore, ax));
-        else {
-          const d = ax - shore;
-          h = 1.2 + sstep(0, 16, d) * (bankY - 1.2) + sstep(10, 340, d) * (36 + n * 80) + n * 4;
-        }
-        for (const isl of islands) {
-          const dd = Math.hypot(x - isl.x, z - isl.z);
-          if (dd < isl.r) h = Math.max(h, isl.h * Math.pow(1 - dd / isl.r, 1.5) + fbm(x * 0.03, z * 0.03, 3) * 6 - 3);
-        }
-        return h;
+        const n = fbm(x * 0.008, z * 0.008, 2);
+        if (ax < shore - 40) return -22;
+        if (ax < shore) return lerp(-22, 1.6, sstep(shore - 40, shore, ax));
+        const d = ax - shore;
+        return 1.6 + sstep(0, 16, d) * (bankY - 1.2) + sstep(20, 280, d) * Math.max(0, 22 + n * 56);
       };
-      break;
     case 'valley':
-      base = (x, z) => {
+      return (x, z) => {
         const m = 12 * Math.sin(z * 0.012 + 1.0) * sstep(20, 120, Math.abs(z));
         const ax = Math.abs(x - m);
-        const n = fbm(x * 0.02, z * 0.02, 4);
-        if (ax < 3.4) return -0.9;
+        const n = fbm(x * 0.012, z * 0.012, 2);
+        if (ax < 6.5) return -0.9;
         if (ax < half + 6) {
-          const t = (ax - 3.4) / (half + 6 - 3.4);
-          return 0.4 + (bankY - 0.4) * Math.pow(sstep(0, 1, t), 1.25) + n * 3.5 * Math.sin(Math.PI * t);
+          const t = (ax - 6.5) / (half + 6 - 6.5);
+          return 0.5 + (bankY - 0.4) * Math.pow(sstep(0, 1, t), 1.25) + n * 3 * Math.sin(Math.PI * t);
         }
         const d = ax - half - 6;
-        return bankY + sstep(0, 220, d) * (22 + n * 36) + n * 2.5;
+        return bankY + 0.3 + sstep(0, 220, d) * Math.max(0, 20 + n * 32);
       };
-      break;
     case 'lake':
     default:
-      base = (x, z) => {
+      return (x, z) => {
         const az = Math.abs(z);
-        const hw = half - 3 + fbm(z * 0.005, 3.1, 3) * 120 * sstep(60, 300, az);
+        const hw = half - 3 + sstep(50, 230, az) * (70 + fbm(z * 0.01, 3.1, 2) * 30) + fbm(z * 0.008, 1.7, 2) * 12 * sstep(20, 120, az);
         const ax = Math.abs(x);
-        const n = fbm(x * 0.02, z * 0.02, 4);
-        if (ax < hw - 12) return -12 + n * 2;
-        if (ax < hw) return lerp(-12, bankY - 0.7, sstep(hw - 12, hw, ax));
+        const n = fbm(x * 0.01, z * 0.01, 2);
+        if (ax < hw - 30) return -12 + n * 3;
+        if (ax < hw) return lerp(-12, bankY - 0.7, sstep(hw - 30, hw, ax));
         const d = ax - hw;
-        return bankY - 0.7 + sstep(0, 30, d) * 1.4 + sstep(40, 420, d) * (28 + n * 46) + n * 2.2;
+        return bankY - 0.7 + sstep(0, 30, d) * 1.4 + sstep(40, 300, d) * Math.max(0, 12 + n * 24);
       };
   }
-  const Wc = W / 2 + 3.5;
-  const roadTarget = (x) => {
-    const ax = Math.abs(x);
-    const nat = Math.max(1.2, base(x, 0));
-    return lerp(D - 0.45, nat - 0.3, sstep(half + 28, half + 140, ax));
+}
+
+// ───────── сетка высот (неравномерная) с нарезкой на уступы
+function axis(half, n, extra) {
+  const a = [];
+  for (let i = 0; i <= n; i++) a.push(-half + (2 * half * i) / n);
+  for (const e of extra) if (Math.abs(e) < half - 0.5) a.push(e);
+  a.sort((p, q) => p - q);
+  const out = [];
+  for (const v of a) if (!out.length || v - out[out.length - 1] > 0.05) out.push(v);
+  return out;
+}
+
+function bsearch(arr, v) {
+  const last = arr.length - 2;
+  if (v <= arr[0]) return 0;
+  if (v >= arr[last + 1]) return last;
+  let lo = 0;
+  let hi = last;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (arr[mid] <= v) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+const levelIdx = (L, h) => {
+  let k = 0;
+  while (k + 1 < L.length && L[k + 1] <= h) k++;
+  return k;
+};
+
+class Field {
+  constructor(xs, zs, fn, levels) {
+    this.xs = xs;
+    this.zs = zs;
+    this.nx = xs.length;
+    this.nz = zs.length;
+    const H = (this.H = new Float64Array(this.nx * this.nz));
+    let mn = Infinity;
+    for (let j = 0; j < this.nz; j++)
+      for (let i = 0; i < this.nx; i++) {
+        let h = fn(xs[i], zs[j]);
+        for (const L of levels) if (Math.abs(h - L) < 2e-3) h = L + 3e-3;
+        H[j * this.nx + i] = h;
+        mn = Math.min(mn, h);
+      }
+    this.levels = levels.slice();
+    if (mn < this.levels[0]) this.levels[0] = mn - 0.01;
+  }
+  h(i, j) {
+    return this.H[j * this.nx + i];
+  }
+  // линейная интерполяция по тем же треугольникам, что и сетка макета
+  lin(x, z) {
+    const { xs, zs } = this;
+    x = clamp(x, xs[0], xs[this.nx - 1]);
+    z = clamp(z, zs[0], zs[this.nz - 1]);
+    const i = bsearch(xs, x);
+    const j = bsearch(zs, z);
+    const u = (x - xs[i]) / (xs[i + 1] - xs[i]);
+    const v = (z - zs[j]) / (zs[j + 1] - zs[j]);
+    const h00 = this.h(i, j);
+    const h10 = this.h(i + 1, j);
+    const h01 = this.h(i, j + 1);
+    const h11 = this.h(i + 1, j + 1);
+    return u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h11 - h01) * u + (h01 - h00) * v;
+  }
+  q(h) {
+    const L = this.levels;
+    return h < L[0] ? L[0] : L[levelIdx(L, h)];
+  }
+  // высота поверхности макета (верх уступа)
+  at(x, z) {
+    return this.q(this.lin(x, z));
+  }
+}
+
+function clipPoly(poly, c, above) {
+  const out = [];
+  for (let k = 0; k < poly.length; k++) {
+    const A = poly[k];
+    const B = poly[(k + 1) % poly.length];
+    const ina = above ? A[2] >= c : A[2] < c;
+    const inb = above ? B[2] >= c : B[2] < c;
+    if (ina) out.push(A);
+    if (ina !== inb) {
+      const t = (c - A[2]) / (B[2] - A[2]);
+      out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, c]);
+    }
+  }
+  return out;
+}
+
+// Рельеф уступами: каждый треугольник сетки режется горизонталями на плоские площадки
+// и вертикальные стенки между ними (как слоистый макет из картона).
+function buildTerrain(F, colorOf, lipMin) {
+  const pos = [];
+  const col = [];
+  const lip = [];
+  const L = F.levels;
+  const tri = (a, b, d, c) => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], d[0], d[1], d[2]);
+    col.push(c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b);
   };
-  const h = (x, z) => {
+  const flat = (poly, y, c) => {
+    for (let k = 1; k + 1 < poly.length; k++) {
+      const a = poly[0];
+      const b = poly[k];
+      const d = poly[k + 1];
+      const ny = (b[1] - a[1]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[1] - a[1]);
+      if (Math.abs(ny) < 1e-9) continue;
+      if (ny > 0) tri([a[0], y, a[1]], [b[0], y, b[1]], [d[0], y, d[1]], c);
+      else tri([a[0], y, a[1]], [d[0], y, d[1]], [b[0], y, b[1]], c);
+    }
+  };
+  const wall = (P, c, y0, y1) => {
+    const pts = [];
+    for (let k = 0; k < 3; k++) {
+      const A = P[k];
+      const B = P[(k + 1) % 3];
+      if (A[2] < c !== B[2] < c) {
+        const t = (c - A[2]) / (B[2] - A[2]);
+        pts.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]);
+      }
+    }
+    if (pts.length !== 2) return;
+    let [p, q] = pts;
+    let low = P[0];
+    for (const v of P) if (v[2] < low[2]) low = v;
+    const mx = (p[0] + q[0]) / 2;
+    const mz = (p[1] + q[1]) / 2;
+    const dx = q[0] - p[0];
+    const dz = q[1] - p[1];
+    if (-dz * (low[0] - mx) + dx * (low[1] - mz) < 0) [p, q] = [q, p];
+    const cc = colorOf('wall', y0, mx, mz, y1);
+    tri([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], cc);
+    tri([p[0], y0, p[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], cc);
+    if (y1 > lipMin) lip.push(p[0], y1 + 0.04, p[1], q[0], y1 + 0.04, q[1]);
+  };
+  const emit = (P) => {
+    const hmin = Math.min(P[0][2], P[1][2], P[2][2]);
+    const hmax = Math.max(P[0][2], P[1][2], P[2][2]);
+    const k0 = levelIdx(L, hmin);
+    const k1 = levelIdx(L, hmax);
+    for (let k = k0; k <= k1; k++) {
+      let poly = P;
+      if (k > k0) poly = clipPoly(poly, L[k], true);
+      if (k < k1) poly = clipPoly(poly, L[k + 1], false);
+      if (poly.length >= 3) {
+        let cx = 0;
+        let cz = 0;
+        for (const p of poly) {
+          cx += p[0];
+          cz += p[1];
+        }
+        flat(poly, L[k], colorOf('top', L[k], cx / poly.length, cz / poly.length));
+      }
+      if (k < k1) wall(P, L[k + 1], L[k], L[k + 1]);
+    }
+  };
+  const { xs, zs } = F;
+  for (let j = 0; j < F.nz - 1; j++)
+    for (let i = 0; i < F.nx - 1; i++) {
+      const p00 = [xs[i], zs[j], F.h(i, j)];
+      const p10 = [xs[i + 1], zs[j], F.h(i + 1, j)];
+      const p01 = [xs[i], zs[j + 1], F.h(i, j + 1)];
+      const p11 = [xs[i + 1], zs[j + 1], F.h(i + 1, j + 1)];
+      emit([p00, p10, p11]);
+      emit([p00, p11, p01]);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  return { geo, lip };
+}
+
+// Профиль края макета (s — координата вдоль края, y — верх уступа) с вертикальными ступенями
+function edgeProfile(F, coords, hAt) {
+  const L = F.levels;
+  const pts = [];
+  for (let k = 0; k < coords.length; k++) {
+    const h = hAt(k);
+    if (k > 0) {
+      const ha = hAt(k - 1);
+      const up = h > ha;
+      const cross = L.filter((c) => c > Math.min(ha, h) && c <= Math.max(ha, h));
+      if (!up) cross.reverse();
+      for (const c of cross) {
+        const t = (c - ha) / (h - ha);
+        const s = coords[k - 1] + (coords[k] - coords[k - 1]) * t;
+        const below = F.q(c - 1e-4);
+        pts.push([s, up ? below : c], [s, up ? c : below]);
+      }
+    }
+    pts.push([coords[k], F.q(h)]);
+  }
+  return pts;
+}
+
+// Поднять профиль до отметки R на участке a..b (торец подъездной дороги)
+function raiseProfile(pts, a, b, R) {
+  const out = [];
+  for (const [s, y] of pts) {
+    if (Math.abs(s - a) < 1e-3) out.push([s, y], [s, Math.max(y, R)]);
+    else if (Math.abs(s - b) < 1e-3) out.push([s, Math.max(y, R)], [s, y]);
+    else if (s > a && s < b) out.push([s, Math.max(y, R)]);
+    else out.push([s, y]);
+  }
+  return out;
+}
+
+// Борта плиты, вертикальные сечения воды и светящаяся кромка по верхнему периметру
+function buildSlab(F, { X, Z, base, waterY, rimW, road }) {
+  const side = [];
+  const sideUv = [];
+  const wat = [];
+  const rim = [];
+  const xs = F.xs;
+  const zs = F.zs;
+  // четыре края: [координаты вдоль края, высота в точке, в 3D, внешняя нормаль]
+  const edges = [
+    { cs: xs, h: (k) => F.h(k, F.nz - 1), p: (s, y) => [s, y, Z], n: [0, 0, 1] },
+    { cs: xs, h: (k) => F.h(k, 0), p: (s, y) => [s, y, -Z], n: [0, 0, -1] },
+    { cs: zs, h: (k) => F.h(F.nx - 1, k), p: (s, y) => [X, y, s], n: [1, 0, 0], road: true },
+    { cs: zs, h: (k) => F.h(0, k), p: (s, y) => [-X, y, s], n: [-1, 0, 0], road: true },
+  ];
+  const quad = (arr, a, b, c, d, n, uv) => {
+    // a-b — верх, c-d — низ; порядок обхода подбирается по внешней нормали
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const flip = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0;
+    const t = flip ? [a, c, b, a, d, c] : [a, b, c, a, c, d];
+    for (const v of t) arr.push(v[0], v[1], v[2]);
+    if (uv) for (const v of t) uv.push((v[0] + v[2]) / 8, v[1]);
+  };
+  for (const e of edges) {
+    let prof = edgeProfile(F, e.cs, e.h);
+    if (e.road && road) prof = raiseProfile(prof, -road.half, road.half, road.y);
+    const off = (p, d) => [p[0] + e.n[0] * d, p[1], p[2] + e.n[2] * d];
+    for (let k = 1; k < prof.length; k++) {
+      const [s0, y0] = prof[k - 1];
+      const [s1, y1] = prof[k];
+      if (s1 - s0 > 1e-4) {
+        quad(side, e.p(s0, y0), e.p(s1, y1), e.p(s1, base), e.p(s0, base), e.n, sideUv);
+        if (y0 < waterY - 1e-3 && y1 < waterY - 1e-3) quad(wat, e.p(s0, waterY), e.p(s1, waterY), e.p(s1, y1), e.p(s0, y0), e.n);
+      }
+    }
+    // кромка: по верху суши, воды и дороги
+    const top = prof.map(([s, y]) => [s, Math.max(y, waterY)]);
+    const w = rimW / 2;
+    for (let k = 1; k < top.length; k++) {
+      const [s0, y0] = top[k - 1];
+      const [s1, y1] = top[k];
+      const ds = s1 - s0;
+      const dy = y1 - y0;
+      const len = Math.hypot(ds, dy);
+      if (len < 1e-4) continue;
+      const ux = ds / len;
+      const uy = dy / len;
+      const a0 = [s0 - ux * w, y0 - uy * w];
+      const a1 = [s1 + ux * w, y1 + uy * w];
+      const nx = -uy * w;
+      const ny = ux * w;
+      quad(
+        rim,
+        off(e.p(a0[0] + nx, a0[1] + ny), 0.08),
+        off(e.p(a1[0] + nx, a1[1] + ny), 0.08),
+        off(e.p(a1[0] - nx, a1[1] - ny), 0.08),
+        off(e.p(a0[0] - nx, a0[1] - ny), 0.08),
+        e.n
+      );
+    }
+  }
+  const mk = (arr, uv) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return g;
+  };
+  return { side: mk(side, sideUv), water: wat.length ? mk(wat) : null, rim: mk(rim) };
+}
+
+// ───────── простые формы для деталей
+const CONE = new THREE.ConeGeometry(1, 1, 6, 1).translate(0, 0.5, 0);
+const BOX = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+const ROCK = new THREE.DodecahedronGeometry(1, 0);
+const PRISM = (() => {
+  // двускатная крыша: основание 1×1 на y=0, конёк вдоль Z на высоте 1
+  const v = [
+    [-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, 0.5], [0, 1, -0.5], [0, 1, 0.5],
+  ];
+  const f = [[0, 3, 5], [0, 5, 4], [1, 4, 5], [1, 5, 2], [0, 4, 1], [3, 2, 5], [0, 1, 2], [0, 2, 3]];
+  const p = [];
+  for (const t of f) for (const i of t) p.push(...v[i]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.computeVertexNormals();
+  return g;
+})();
+
+const propMat = (o = {}) => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.05, flatShading: true, ...o });
+
+// Набор одинаковых фигур одним вызовом отрисовки
+function instanced(scene, geo, items, mat = propMat()) {
+  if (!items.length) return null;
+  const mesh = new THREE.InstancedMesh(geo, mat, items.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const c = new THREE.Color();
+  items.forEach((it, i) => {
+    e.set(it.rx || 0, it.ry || 0, it.rz || 0);
+    q.setFromEuler(e);
+    m.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.sx, it.sy, it.sz));
+    mesh.setMatrixAt(i, m);
+    mesh.setColorAt(i, c.set(it.c));
+  });
+  mesh.castShadow = mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+// Склеить несколько коробок с цветами вершин в одну геометрию (силуэт судна и т.п.)
+function blocks(parts) {
+  const geos = parts.map(({ w, h, d, x = 0, y = 0, z = 0, c, ry = 0, sz = 1 }) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (ry) g.rotateY(ry);
+    if (sz !== 1) g.scale(1, 1, sz);
+    g.translate(x, y, z);
+    const col = new THREE.Color(c);
+    const arr = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < arr.length; i += 3) col.toArray(arr, i);
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return g;
+  });
+  return mergeGeometries(geos);
+}
+
+const segDist = (x, z, a, b) => {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
+};
+
+// Редкие деревья-конусы на ровных площадках
+function scatterTrees(ctx, { count, accept, seed, size = [6, 10], area }) {
+  const { F, X, Z, W } = ctx;
+  const rnd = mulberry32(seed);
+  const items = [];
+  let tries = 0;
+  while (items.length < count && tries < count * 40) {
+    tries++;
+    const x = (rnd() - 0.5) * 2 * (area?.[0] ?? X - 8);
+    const z = (rnd() - 0.5) * 2 * (area?.[1] ?? Z - 8);
+    const y = F.at(x, z);
+    const r = 1.6;
+    if (F.at(x + r, z) !== y || F.at(x - r, z) !== y || F.at(x, z + r) !== y || F.at(x, z - r) !== y) continue;
+    if (Math.abs(z) < W / 2 + 10) continue;
+    if (ctx.avoid && segDist(x, z, ctx.avoid[0], ctx.avoid[1]) < 16) continue;
+    if (!accept(x, z, y, rnd)) continue;
+    const s = size[0] + rnd() * (size[1] - size[0]);
+    const k = 0.92 + rnd() * 0.16;
+    items.push({ x, y: y - 0.2, z, sx: s * 0.3, sy: s, sz: s * 0.3, ry: rnd() * 3, c: new THREE.Color(COL.tree).multiplyScalar(k) });
+  }
+  return instanced(ctx.scene, CONE, items);
+}
+
+// ───────── детали локаций
+function canalDecor(ctx) {
+  const { scene, S, bankY, W, X, Z, rnd, clip } = ctx;
+  const half = S / 2;
+  // кварталы-блоки вдоль набережных
+  const items = [];
+  const rows = [
+    { x0: half + 13, d: 15, h: [11, 18] },
+    { x0: half + 13 + 15 + 9, d: 17, h: [14, 26] },
+    { x0: half + 13 + 15 + 9 + 17 + 9, d: 16, h: [12, 30] },
+  ];
+  for (const s of [-1, 1])
+    for (const row of rows) {
+      if (row.x0 + row.d > X - 3) continue;
+      let z = -Z + 4;
+      let n = 0;
+      while (z < Z - 8) {
+        const w = 13 + rnd() * 11;
+        const z1 = Math.min(z + w, Z - 4);
+        if (z < W / 2 + 8 && z1 > -W / 2 - 8) {
+          z = W / 2 + 8;
+          n = 0;
+          continue;
+        }
+        if (z1 - z > 6) {
+          const h = row.h[0] + rnd() * (row.h[1] - row.h[0]);
+          const k = 0.86 + rnd() * 0.26;
+          items.push({ x: s * (row.x0 + row.d / 2), y: bankY, z: (z + z1) / 2, sx: row.d, sy: h, sz: z1 - z - 1.2, c: new THREE.Color(COL.block).multiplyScalar(k) });
+        }
+        n++;
+        z = z1 + (n % 3 === 0 ? 8 : 1.2);
+      }
+    }
+  instanced(scene, BOX, items, propMat({ roughness: 0.9 }));
+  // светящиеся кромки набережных (как у подиумов в библиотеке)
+  const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.rim).multiplyScalar(1.5) });
+  for (const s of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 2 * Z), edgeMat);
+    e.position.set(s * (half + 0.3), bankY + 0.02, 0);
+    scene.add(e);
+  }
+  // прогулочный катер
+  const boatMat = propMat({ vertexColors: true, clippingPlanes: clip });
+  const boat = new THREE.Mesh(
+    blocks([
+      { w: 4.2, h: 1.1, d: 15, y: 0.25, c: COL.light },
+      { w: 4.2 / Math.SQRT2, h: 1.1, d: 4.2 / Math.SQRT2, ry: Math.PI / 4, sz: 1.6, y: 0.25, z: 7.5, c: COL.light },
+      { w: 3.3, h: 1.3, d: 9.5, y: 1.4, z: -0.8, c: COL.hull },
+    ]),
+    boatMat
+  );
+  boat.castShadow = true;
+  boat.position.x = -half * 0.36;
+  scene.add(boat);
+  const L = 2 * Z + 40;
+  return (t) => {
+    boat.position.z = Z + 20 - ((t * 3.2 + 60) % L);
+    boat.rotation.y = Math.PI;
+  };
+}
+
+function riverDecor(ctx) {
+  const { scene, F, S, bankY, rnd } = ctx;
+  scatterTrees(ctx, { count: 46, seed: 11, size: [8, 13], accept: (x, z, y) => y >= bankY && Math.abs(x) > S / 2 + 8 });
+  const rocks = [];
+  let tries = 0;
+  while (rocks.length < 14 && tries < 600) {
+    tries++;
+    const x = (rnd() - 0.5) * S * 0.8;
+    const z = (rnd() - 0.5) * 260;
+    const y = F.at(x, z);
+    if (y > -0.5 || Math.abs(z) < 10) continue;
+    const s = 1.4 + rnd() * 2.2;
+    rocks.push({ x, y: Math.max(y, -1.4) + s * 0.25, z, sx: s, sy: s * 0.75, sz: s * 0.9, rx: rnd() * 3, ry: rnd() * 6, c: new THREE.Color(COL.rock).multiplyScalar(0.9 + rnd() * 0.25) });
+  }
+  instanced(scene, ROCK, rocks);
+  return null;
+}
+
+function gorgeDecor(ctx) {
+  const { bankY } = ctx;
+  scatterTrees(ctx, { count: 34, seed: 21, size: [9, 14], accept: (x, z, y) => y >= bankY && y < bankY + 30 });
+  return null;
+}
+
+function straitDecor(ctx) {
+  const { scene, F, S, Z, clip } = ctx;
+  // маяк — простой цилиндр
+  const lx = S / 2 + 30;
+  const lz = -72;
+  const ly = F.at(lx, lz);
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.8, 24, 12).translate(0, 12, 0), propMat({ color: 0x5d6779, flatShading: false }));
+  tower.position.set(lx, ly, lz);
+  tower.castShadow = true;
+  scene.add(tower);
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.4, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xa9c4ff).multiplyScalar(1.2) }));
+  lamp.position.set(lx, ly + 25.4, lz);
+  scene.add(lamp);
+  // суда — блоки-силуэты
+  const shipMat = propMat({ vertexColors: true, clippingPlanes: clip });
+  const ship = (len, cargo) => {
+    const b = len * 0.16;
+    const parts = [
+      { w: b, h: 4, d: len, y: 0.6, c: COL.hull },
+      { w: b / Math.SQRT2, h: 4, d: b / Math.SQRT2, ry: Math.PI / 4, sz: 1.9, y: 0.6, z: len / 2, c: COL.hull },
+      { w: b * 0.92, h: 7, d: 6, y: 5.6, z: -len * 0.4, c: COL.light },
+    ];
+    if (cargo) parts.push({ w: b * 0.82, h: 4.6, d: len * 0.62, y: 4.9, z: len * 0.08, c: 0x58647a });
+    const m = new THREE.Mesh(blocks(parts), shipMat);
+    m.castShadow = true;
+    scene.add(m);
+    return m;
+  };
+  const ships = [
+    { m: ship(66, true), x: -14, speed: 5, off: 0 },
+    { m: ship(36, false), x: 54, speed: -7, off: 380 },
+  ];
+  const L = 2 * Z + 220;
+  return (t) => {
+    for (const s of ships) {
+      const z = ((((t * s.speed + s.off) % L) + L) % L) - L / 2;
+      s.m.position.set(s.x, 0, z);
+      s.m.rotation.y = s.speed > 0 ? 0 : Math.PI;
+    }
+  };
+}
+
+function valleyDecor(ctx) {
+  const { scene, F, S, rnd, bankY } = ctx;
+  // деревня из простых домиков
+  const bodies = [];
+  const roofs = [];
+  let tries = 0;
+  while (bodies.length < 15 && tries < 900) {
+    tries++;
+    const x = S / 2 + 46 + rnd() * 130;
+    const z = 34 + rnd() * 140;
+    const w = 6 + rnd() * 3;
+    const d = 9 + rnd() * 4;
+    const y = F.at(x, z);
+    const r = Math.max(w, d) * 0.75;
+    if (F.at(x + r, z + r) !== y || F.at(x - r, z - r) !== y || F.at(x + r, z - r) !== y || F.at(x - r, z + r) !== y) continue;
+    if (bodies.some((b) => Math.hypot(b.x - x, b.z - z) < 15)) continue;
+    const ry = (rnd() - 0.5) * 0.5 + (rnd() > 0.5 ? Math.PI / 2 : 0);
+    const k = 0.9 + rnd() * 0.2;
+    bodies.push({ x, y, z, sx: w, sy: 4, sz: d, ry, c: new THREE.Color(COL.light).multiplyScalar(0.5 * k) });
+    roofs.push({ x, y: y + 4, z, sx: w + 0.8, sy: 3, sz: d + 0.6, ry, c: new THREE.Color(COL.roof).multiplyScalar(k) });
+  }
+  instanced(scene, BOX, bodies);
+  instanced(scene, PRISM, roofs);
+  scatterTrees(ctx, { count: 40, seed: 41, size: [7, 11], accept: (x, z, y) => y >= bankY - 8 && Math.abs(x) > 24 && !(x > S / 2 + 30 && z > 20 && z < 190) });
+  return null;
+}
+
+function lakeDecor(ctx) {
+  const { bankY } = ctx;
+  scatterTrees(ctx, { count: 64, seed: 51, size: [8, 13], accept: (x, z, y) => y >= bankY - 0.5 });
+  return null;
+}
+
+const DECOR = { canal: canalDecor, river: riverDecor, gorge: gorgeDecor, strait: straitDecor, valley: valleyDecor, lake: lakeDecor };
+
+// ───────── подъездные дороги: тёмная полоса с тонкой разметкой на насыпи
+function approachRoads(scene, F, roadY, S, W, X) {
+  const laneMap = laneTexture().clone();
+  const railMap = railTexture().clone();
+  laneMap.needsUpdate = railMap.needsUpdate = true;
+  const len = X - (S / 2 + 0.5);
+  laneMap.repeat.set(len / 12, 1);
+  railMap.repeat.set(len / 9, 1);
+  const laneMat = new THREE.MeshStandardMaterial({ map: laneMap, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const segs = Math.max(8, Math.round(len / 2.5));
+  const lanes = [];
+  const body = [];
+  const zb = W / 2 + 0.6;
+  for (const s of [-1, 1]) {
+    const x0 = s * (S / 2 + 0.5);
+    const g = new THREE.PlaneGeometry(len, W - 2.2, segs, 1);
+    g.rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = x0 + s * (p.getX(i) + len / 2);
+      p.setX(i, x);
+      p.setY(i, roadY(x) - 0.06);
+    }
+    if (s < 0) {
+      const idx = g.index.array;
+      for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+    }
+    g.computeVertexNormals();
+    lanes.push(g);
+    // насыпь: верх шириной W+1.2 и откосы до рельефа
+    for (let k = 0; k < segs; k++) {
+      const xa = x0 + (s * len * k) / segs;
+      const xb = x0 + (s * len * (k + 1)) / segs;
+      const ya = roadY(xa) - 0.12;
+      const yb = roadY(xb) - 0.12;
+      const [l, r] = s > 0 ? [xa, xb] : [xb, xa];
+      const [yl, yr] = s > 0 ? [ya, yb] : [yb, ya];
+      body.push(l, yl, zb, r, yr, zb, r, yr, -zb, l, yl, zb, r, yr, -zb, l, yl, -zb);
+      for (const z of [zb, -zb]) {
+        const bl = Math.min(yl - 1.2, F.at(l, z) - 0.6);
+        const br = Math.min(yr - 1.2, F.at(r, z) - 0.6);
+        if (z > 0) body.push(l, yl, z, l, bl, z, r, br, z, l, yl, z, r, br, z, r, yr, z);
+        else body.push(l, yl, z, r, br, z, l, bl, z, l, yl, z, r, yr, z, r, br, z);
+      }
+    }
+  }
+  const lane = new THREE.Mesh(mergeGeometries(lanes), laneMat);
+  lane.receiveShadow = true;
+  scene.add(lane);
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', new THREE.Float32BufferAttribute(body, 3));
+  bg.computeVertexNormals();
+  const emb = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: COL.road, roughness: 0.95, flatShading: true }));
+  emb.receiveShadow = emb.castShadow = true;
+  scene.add(emb);
+  return {
+    setSurface(kind) {
+      laneMat.map = kind === 'rail' ? railMap : laneMap;
+      laneMat.color.set(kind === 'rail' ? 0x9aa0aa : 0xffffff);
+      laneMat.needsUpdate = true;
+    },
+  };
+}
+
+// Студийное окружение (как в библиотеке мостов) — одно на рендерер
+const ENV = new WeakMap();
+function studioEnv(renderer) {
+  if (!ENV.has(renderer)) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    ENV.set(renderer, pmrem.fromScene(new RoomEnvironment(), 0.04).texture);
+    pmrem.dispose();
+  }
+  return ENV.get(renderer);
+}
+
+export function createLocationWorld(loc, renderer) {
+  const sc = loc.scene;
+  const look = LOOK[sc.kind];
+  const S = sc.span;
+  const D = sc.deckY;
+  const W = look.W;
+  const bankY = sc.bankY;
+  const waterY = sc.waterY;
+  const { X, Z } = look;
+  const half = S / 2;
+  const scene = new THREE.Scene();
+  renderer.localClippingEnabled = true;
+
+  // студия: тёмный фон, туман, сетка-пол
+  const Rd = Math.hypot(X, Z);
+  scene.background = new THREE.Color(COL.bg);
+  scene.fog = new THREE.Fog(COL.bg, Rd * (sc.fogNear ?? 1.5), Rd * (sc.fogFar ?? 4.2));
+  scene.environment = studioEnv(renderer);
+  scene.environmentIntensity = 0.25;
+
+  const grid = gridTexture().clone();
+  grid.needsUpdate = true;
+  const tile = Math.max(40, Math.round(Rd / 6 / 10) * 10);
+  const floorSize = Rd * 14;
+  grid.repeat.set(floorSize / tile, floorSize / tile);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSize, floorSize), new THREE.MeshStandardMaterial({ map: grid, roughness: 0.6, metalness: 0.3, color: 0xb8c8de }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = look.base - 0.05;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // свет: ключевой + синий контровой + полусферный
+  const az = THREE.MathUtils.degToRad(sc.sun.azimuth);
+  const el = THREE.MathUtils.degToRad(sc.sun.elevation);
+  const sunDir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+  const key = new THREE.DirectionalLight(0xfff3e2, sc.sun.intensity ?? 2.5);
+  const Rs = Rd * 0.9 + 20;
+  key.position.copy(sunDir).multiplyScalar(Rs * 2);
+  key.target.position.set(0, 0, 0);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -Rs, right: Rs, top: Rs, bottom: -Rs, near: 1, far: Rs * 4 });
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = Math.max(0.4, Rs / 400);
+  scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight(0x6fb6ff, 1.1);
+  rim.position.set(-Math.sin(az) * 140, 70, -Math.cos(az) * 140);
+  scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xaed0ff, 0x1a2230, 0.42));
+
+  // рельеф: гладкая функция + коридор подъезда, выровненный к отметке проезда
+  const base = makeBase(sc.kind, S, bankY);
+  const Wc = W / 2 + 3.5;
+  const roadTarget = (x) => lerp(D - 0.45, Math.max(1.2, base(x, 0)) - 0.3, sstep(half + 28, half + 140, Math.abs(x)));
+  const smooth = (x, z) => {
     let y = base(x, z);
     const ax = Math.abs(x);
     if (ax > half) {
@@ -152,533 +818,66 @@ function makeHeight(kind, S, bankY, D, W) {
     }
     return y;
   };
-  return { h, base, roadY: (x) => roadTarget(x) + 0.42 };
-}
+  const roadY = (x) => roadTarget(x) + 0.42;
+  const xExtra = [half, -half, half + 0.2, -half - 0.2, half + 0.5, -half - 0.5, half + 7, -half - 7];
+  const zExtra = [W / 2 + 0.6, -W / 2 - 0.6, Wc, -Wc, Wc + 9, -Wc - 9, Wc + 18, -Wc - 18];
+  const F = new Field(axis(X, look.nx, xExtra), axis(Z, look.nz, zExtra), smooth, look.levels);
 
-// ───────── цвет рельефа
-function makeColor(kind, bankY) {
-  const c = new THREE.Color();
-  return (x, z, y, slope) => {
-    const n = fbm(x * 0.04, z * 0.04, 3);
-    const n2 = perlin(x * 0.2, z * 0.2);
-    switch (kind) {
-      case 'canal':
-        if (y < 0) return c.copy(PAL.mud);
-        return c.copy(PAL.pave).lerp(PAL.rock2, 0.15 + n2 * 0.2);
-      case 'river':
-        if (y < 0.4) return c.copy(PAL.gravel).lerp(PAL.mud, 0.4 + n * 0.5);
-        if (slope > 0.45) return c.copy(PAL.rock).lerp(PAL.rock2, 0.5 + n * 0.8);
-        return c.copy(PAL.forest).lerp(PAL.grass, 0.35 + n * 0.8).lerp(PAL.dry, sstep(0.2, 0.6, n2) * 0.25);
-      case 'gorge': {
-        if (y < 0.5) return c.copy(PAL.gravel);
-        if (y > 135 + n * 30 && slope < 0.6) return c.copy(PAL.snow);
-        if (slope > 0.42 || y < bankY - 4) {
-          const band = Math.sin(y * 0.35 + n * 3) * 0.5 + 0.5;
-          return c.copy(PAL.rock).lerp(PAL.rockRed, band * 0.55).lerp(PAL.rock2, sstep(0.3, 0.9, slope) * 0.3);
-        }
-        return c.copy(PAL.dry).lerp(PAL.grass2, 0.4 + n * 0.8).lerp(PAL.rock, sstep(100, 140, y) * 0.6);
-      }
-      case 'strait':
-        if (y < -1) return c.copy(PAL.sand).lerp(PAL.mud, 0.5);
-        if (y < 3.2) return c.copy(PAL.sand).lerp(PAL.gravel, n2 * 0.3 + 0.1);
-        if (slope > 0.5) return c.copy(PAL.rock).lerp(PAL.rock2, 0.4 + n);
-        return c.copy(PAL.grass).lerp(PAL.dry, 0.3 + n * 0.9).lerp(PAL.forest, sstep(0.1, 0.5, n2) * 0.4);
-      case 'valley': {
-        if (y < 0) return c.copy(PAL.mud);
-        if (slope > 0.5) return c.copy(PAL.rock).lerp(PAL.grass2, 0.5);
-        const cell = Math.floor((x + 1000) / 38) * 31 + Math.floor((z + 1000) / 26) * 17;
-        const r = (Math.sin(cell * 12.9898) * 43758.5453) % 1;
-        const fc = Math.abs(r) < 0.3 ? PAL.field1 : Math.abs(r) < 0.6 ? PAL.field2 : Math.abs(r) < 0.75 ? PAL.field3 : PAL.grass;
-        return c.copy(fc).lerp(PAL.grass2, sstep(0, 8, y) < 0.5 ? 0.5 : 0.1 + n * 0.3);
-      }
-      case 'lake':
-      default:
-        if (y < -0.8) return c.copy(PAL.mud).lerp(PAL.sand, 0.2);
-        if (y < bankY) return c.copy(PAL.reed).lerp(PAL.sand, 0.3 + n2 * 0.3);
-        if (slope > 0.5) return c.copy(PAL.rock).lerp(PAL.rock2, 0.5);
-        return c.copy(PAL.forest).lerp(PAL.grass2, 0.3 + n * 0.8);
+  const cBed = new THREE.Color(COL.bed);
+  const cLand = new THREE.Color(COL.land);
+  const cHigh = new THREE.Color(COL.high);
+  const cRock = new THREE.Color(COL.rock);
+  const topSpan = Math.max(12, look.levels[look.levels.length - 1] - bankY) * 0.6;
+  const tmp = new THREE.Color();
+  const colorOf = (kind, y, x, z, y1) => {
+    if (kind === 'top') {
+      if (y < waterY) return tmp.copy(cBed).lerp(cLand, 0.25 * sstep(-8, 0, y)).clone();
+      return tmp.copy(cLand).lerp(cHigh, sstep(bankY, bankY + topSpan, y)).clone();
     }
+    if (y1 <= waterY) return tmp.copy(cBed).multiplyScalar(1.2).clone();
+    const band = levelIdx(look.levels, y) % 2 ? 0.94 : 1.04;
+    return tmp.copy(cRock).multiplyScalar(band).clone();
   };
-}
+  const { geo: tgeo, lip } = buildTerrain(F, colorOf, waterY + 0.1);
+  const terrain = new THREE.Mesh(tgeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 }));
+  terrain.castShadow = terrain.receiveShadow = true;
+  scene.add(terrain);
+  // тонкие линии по кромкам уступов — как горизонтали на макете
+  const lipGeo = new THREE.BufferGeometry();
+  lipGeo.setAttribute('position', new THREE.Float32BufferAttribute(lip, 3));
+  scene.add(new THREE.LineSegments(lipGeo, new THREE.LineBasicMaterial({ color: 0x5f7090, transparent: true, opacity: 0.5 })));
 
-function buildTerrain(h, colorFn, size, res) {
-  const geo = new THREE.PlaneGeometry(size, size, res, res);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    pos.setY(i, h(x, z));
+  const slab = buildSlab(F, { X, Z, base: look.base, waterY, rimW: clamp(Rd / 420, 0.3, 1.1), road: { half: W / 2 + 0.6, y: roadY(X) - 0.12 } });
+  const strata = strataTexture().clone();
+  strata.needsUpdate = true;
+  {
+    const uv = slab.side.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) / look.strata);
   }
-  geo.computeVertexNormals();
-  const nrm = geo.attributes.normal;
-  for (let i = 0; i < pos.count; i++) {
-    const slope = 1 - nrm.getY(i);
-    const col = colorFn(pos.getX(i), pos.getZ(i), pos.getY(i), slope * 2.2);
-    colors[i * 3] = col.r;
-    colors[i * 3 + 1] = col.g;
-    colors[i * 3 + 2] = col.b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }));
-  mesh.receiveShadow = true;
-  mesh.castShadow = true;
-  return mesh;
-}
-
-// ───────── растительность
-const CONE = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0);
-const BLOB = new THREE.IcosahedronGeometry(1, 1);
-const TRUNK = new THREE.CylinderGeometry(0.18, 0.25, 1, 5).translate(0, 0.5, 0);
-const ROCK = new THREE.DodecahedronGeometry(1, 0);
-
-const segDist = (x, z, a, b) => {
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-  return Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
-};
-let AVOID = null;
-
-function scatter(scene, { count, area, h, accept, kind = 'conifer', scale = [3, 6], seed = 1, colors }) {
-  const rnd = mulberry32(seed);
-  const pts = [];
-  let tries = 0;
-  while (pts.length < count && tries < count * 12) {
-    tries++;
-    const x = (rnd() - 0.5) * area;
-    const z = (rnd() - 0.5) * area;
-    const y = h(x, z);
-    const sx = (h(x + 1, z) - h(x - 1, z)) / 2;
-    const sz = (h(x, z + 1) - h(x, z - 1)) / 2;
-    const slope = Math.hypot(sx, sz);
-    if (!accept(x, z, y, slope, rnd)) continue;
-    if (AVOID && kind !== 'rock' && segDist(x, z, AVOID[0], AVOID[1]) < 18 + scale[1]) continue;
-    pts.push([x, y, z, scale[0] + rnd() * (scale[1] - scale[0]), rnd()]);
-  }
-  const crownGeo = kind === 'conifer' ? CONE : kind === 'rock' ? ROCK : BLOB;
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, flatShading: kind !== 'blob' });
-  const crown = new THREE.InstancedMesh(crownGeo, crownMat, pts.length);
-  const trunk = kind === 'rock' ? null : new THREE.InstancedMesh(TRUNK, new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 1 }), pts.length);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const col = new THREE.Color();
-  pts.forEach(([x, y, z, s, r], i) => {
-    if (kind === 'conifer') {
-      m.compose(new THREE.Vector3(x, y + s * 0.35, z), q, new THREE.Vector3(s * 0.32, s * 1.1, s * 0.32));
-      crown.setMatrixAt(i, m);
-      m.compose(new THREE.Vector3(x, y - 0.3, z), q, new THREE.Vector3(s * 0.25, s * 0.5, s * 0.25));
-      trunk.setMatrixAt(i, m);
-    } else if (kind === 'rock') {
-      q.setFromEuler(new THREE.Euler(r * 3, r * 7, r * 5));
-      m.compose(new THREE.Vector3(x, y + s * 0.2, z), q, new THREE.Vector3(s, s * 0.7, s * 0.9));
-      crown.setMatrixAt(i, m);
-    } else {
-      m.compose(new THREE.Vector3(x, y + s * 0.85, z), q, new THREE.Vector3(s * 0.55, s * 0.5, s * 0.55));
-      crown.setMatrixAt(i, m);
-      m.compose(new THREE.Vector3(x, y - 0.2, z), q, new THREE.Vector3(s * 0.3, s * 0.7, s * 0.3));
-      trunk.setMatrixAt(i, m);
-    }
-    col.copy(colors[Math.floor(r * colors.length) % colors.length]).multiplyScalar(0.85 + r * 0.3);
-    crown.setColorAt(i, col);
-  });
-  crown.castShadow = true;
-  crown.receiveShadow = true;
-  scene.add(crown);
-  if (trunk) {
-    trunk.castShadow = true;
-    scene.add(trunk);
-  }
-}
-
-function addClouds(scene, { count, radius, height, seed = 3, opacity = 0.55, tint = 0xffffff }) {
-  const rnd = mulberry32(seed);
-  const tex = cloudTexture();
-  const group = new THREE.Group();
-  for (let i = 0; i < count; i++) {
-    const m = new THREE.SpriteMaterial({ map: tex, color: tint, transparent: true, opacity: opacity * (0.6 + rnd() * 0.4), depthWrite: false, fog: false });
-    const s = new THREE.Sprite(m);
-    const a = rnd() * Math.PI * 2;
-    const r = radius * (0.45 + rnd() * 0.55);
-    s.position.set(Math.cos(a) * r, height * (0.8 + rnd() * 0.5), Math.sin(a) * r);
-    const sc = 260 + rnd() * 380;
-    s.scale.set(sc * 1.8, sc * 0.6, 1);
-    group.add(s);
-  }
-  scene.add(group);
-  return group;
-}
-
-// ───────── детали окружения
-function canalDecor(scene, ctx) {
-  const { S, bankY, W, rnd } = ctx;
-  const half = S / 2;
-  const gran = graniteTexture().clone();
-  gran.needsUpdate = true;
-  gran.repeat.set(120, 1.2);
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xb0a49a, map: gran, roughness: 0.85 });
-  for (const s of [-1, 1]) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(2, bankY + 3.4, 760), wallMat);
-    wall.position.set(s * (half + 0.8), (bankY - 3.2) / 2, 0);
-    wall.receiveShadow = wall.castShadow = true;
-    scene.add(wall);
-    for (const zs of [-1, 1]) {
-      const par = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.0, 375), new THREE.MeshStandardMaterial({ color: 0x8e8078, roughness: 0.8 }));
-      par.position.set(s * (half + 0.6), bankY + 0.5, zs * (W / 2 + 2 + 187.5));
-      par.castShadow = true;
-      scene.add(par);
-    }
-  }
-  const facade = [0xe8c97a, 0xd99c86, 0xa9c4a5, 0xe9e2d0, 0x9fb4c8, 0xd6b07a, 0xc98f8f, 0xf0e6c8];
-  const win = windowsTexture();
-  for (const s of [-1, 1]) {
-    for (const row of [0, 1]) {
-      let z = -380;
-      while (z < 380) {
-        const w = 16 + rnd() * 12;
-        if (Math.abs(z + w / 2) < 10 + w / 2) {
-          z += 22;
-          continue;
-        }
-        const hgt = 14 + rnd() * 12 + row * 4;
-        const depth = 16;
-        const x = s * (half + 16 + depth / 2 + row * 28);
-        const geo = new THREE.BoxGeometry(depth, hgt, w);
-        const uv = geo.attributes.uv;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / 13), uv.getY(i) * (hgt / 12));
-        const t = win.clone();
-        t.needsUpdate = true;
-        const mat = new THREE.MeshStandardMaterial({ color: facade[Math.floor(rnd() * facade.length)], map: t, roughness: 0.85 });
-        const b = new THREE.Mesh(geo, mat);
-        b.position.set(x, bankY + hgt / 2, z + w / 2);
-        b.castShadow = b.receiveShadow = true;
-        scene.add(b);
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(depth + 0.6, 1.2, w + 0.4), new THREE.MeshStandardMaterial({ color: 0x55605a, roughness: 0.7, metalness: 0.3 }));
-        roof.position.set(x, bankY + hgt + 0.6, z + w / 2);
-        scene.add(roof);
-        z += w + 0.5;
-      }
-    }
-  }
-  // липы и фонари вдоль набережной
-  const treeColors = [C(0x4f7a32), C(0x6b8f3a), C(0x5a7f2e)];
-  scatter(scene, {
-    count: 70, area: 760, h: () => bankY, kind: 'blob', scale: [4, 6], seed: 4, colors: treeColors,
-    accept: (x, z) => Math.abs(Math.abs(x) - (half + 8)) < 1.5 && Math.abs(z) > 14 && Math.abs(z) < 360,
-  });
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, metalness: 0.6, roughness: 0.4 });
-  const bulb = new THREE.MeshStandardMaterial({ color: 0xffe3b0, emissive: 0xffd18a, emissiveIntensity: 2.5 });
-  for (const s of [-1, 1])
-    for (let z = -200; z <= 200; z += 25) {
-      if (Math.abs(z) < 12) continue;
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5, 6), lampMat);
-      p.position.set(s * (half + 2.2), bankY + 2.5, z);
-      scene.add(p);
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), bulb);
-      b.position.set(s * (half + 2.2), bankY + 5.2, z);
-      scene.add(b);
-    }
-  // прогулочный катер
-  const boat = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 16), new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.5 }));
-  hull.position.y = 0.3;
-  boat.add(hull);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.4, 10), new THREE.MeshStandardMaterial({ color: 0x1d2b3a, roughness: 0.2, metalness: 0.5 }));
-  cab.position.y = 1.5;
-  boat.add(cab);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.25, 0.25, 16.05), new THREE.MeshStandardMaterial({ color: 0x1f6fb2 }));
-  stripe.position.y = 0.5;
-  boat.add(stripe);
-  boat.traverse((o) => (o.castShadow = true));
-  boat.position.x = -half * 0.3;
-  scene.add(boat);
-  return (t) => {
-    boat.position.z = 220 - ((t * 4) % 440);
-    boat.position.y = Math.sin(t * 1.3) * 0.05;
-  };
-}
-
-function riverDecor(scene, ctx) {
-  const { h, S } = ctx;
-  scatter(scene, {
-    count: 1500, area: 820, h, kind: 'conifer', scale: [7, 14], seed: 11,
-    colors: [C(0x2c4a2a), C(0x35552e), C(0x263f24), C(0x3f5f34)],
-    accept: (x, z, y, sl) => y > 4 && sl < 0.9 && !(Math.abs(z) < 16 && Math.abs(x) < 400) && Math.abs(x) > S / 2 + 2,
-  });
-  scatter(scene, {
-    count: 90, area: 400, h, kind: 'rock', scale: [0.8, 2.6], seed: 12, colors: [C(0x6b665f), C(0x56524c), C(0x7a746c)],
-    accept: (x, z, y) => y < 0.3 && y > -2.4 && Math.abs(z) > 6,
-  });
-  return null;
-}
-
-function gorgeDecor(scene, ctx) {
-  const { h, S, bankY } = ctx;
-  scatter(scene, {
-    count: 650, area: 1000, h, kind: 'conifer', scale: [6, 11], seed: 21, colors: [C(0x2f4a2c), C(0x3a5530), C(0x283e26)],
-    accept: (x, z, y, sl) => y > bankY - 2 && y < 125 && sl < 0.55 && !(Math.abs(z) < 16 && Math.abs(x) < 300) && Math.abs(x) > S / 2,
-  });
-  scatter(scene, {
-    count: 50, area: 300, h, kind: 'rock', scale: [1, 3], seed: 22, colors: [C(0x6b665f), C(0x7d6a5a)],
-    accept: (x, z, y) => y < 1 && y > -1.6,
-  });
-  return null;
-}
-
-function straitDecor(scene, ctx) {
-  const { h, S, rnd } = ctx;
-  scatter(scene, {
-    count: 900, area: 1900, h, kind: 'blob', scale: [5, 9], seed: 31, colors: [C(0x4c6b2f), C(0x5d7a36), C(0x3d5a2a)],
-    accept: (x, z, y, sl, r) => y > 4 && sl < 0.7 && fbm(x * 0.01, z * 0.01, 3) > -0.05 && !(Math.abs(z) < 18 && Math.abs(x) < 600),
-  });
-  // маяк
-  const lh = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 26, 16), new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.6 }));
-  body.position.y = 13;
-  lh.add(body);
-  for (const y of [6, 16]) {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 3.5, 16), new THREE.MeshStandardMaterial({ color: 0xc83a2b }));
-    band.position.y = y;
-    lh.add(band);
-  }
-  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 2.6, 12), new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xffd480, emissiveIntensity: 1.2 }));
-  lamp.position.y = 27.3;
-  lh.add(lamp);
-  lh.traverse((o) => (o.castShadow = true));
-  const lx = S / 2 + 30;
-  lh.position.set(lx, h(lx, 70), 70);
-  scene.add(lh);
-  // суда
-  const ships = [];
-  const ship = (len, color, containers) => {
-    const g = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(len * 0.16, 4, len), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
-    hull.position.y = 1.2;
-    g.add(hull);
-    const bw = len * 0.16 / Math.SQRT2;
-    const bow = new THREE.Mesh(new THREE.BoxGeometry(bw, 4, bw), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
-    bow.rotation.y = Math.PI / 4;
-    bow.scale.set(1, 1, 1.8);
-    bow.position.set(0, 1.2, len * 0.5);
-    g.add(bow);
-    const bridgeH = new THREE.Mesh(new THREE.BoxGeometry(len * 0.15, 7, 6), new THREE.MeshStandardMaterial({ color: 0xf2f2f2 }));
-    bridgeH.position.set(0, 6.5, -len * 0.4);
-    g.add(bridgeH);
-    if (containers) {
-      const cc = [0xc0392b, 0x2e86c1, 0xf1c40f, 0x27ae60, 0xe67e22, 0x7f8c8d];
-      for (let i = 0; i < 8; i++)
-        for (let j = 0; j < 3; j++) {
-          const box = new THREE.Mesh(new THREE.BoxGeometry(len * 0.045, 2.6, len * 0.075), new THREE.MeshStandardMaterial({ color: cc[(i * 3 + j) % cc.length], roughness: 0.7 }));
-          box.position.set((j - 1) * len * 0.048, 4.5 + (i % 2) * 2.6, -len * 0.25 + Math.floor(i / 2) * len * 0.15 + 2);
-          g.add(box);
-        }
-    }
-    g.traverse((o) => (o.castShadow = true));
-    scene.add(g);
-    return g;
-  };
-  ships.push({ g: ship(90, 0x283b4f, true), x: 25, speed: 6, off: 0 });
-  ships.push({ g: ship(46, 0x8b2f2f, false), x: 70, speed: -9, off: 300 });
-  for (let i = 0; i < 4; i++) {
-    const g = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-    g.add(hull);
-    const sail = new THREE.Mesh(new THREE.ConeGeometry(2.2, 8, 3), new THREE.MeshStandardMaterial({ color: 0xf6f3ea, side: THREE.DoubleSide }));
-    sail.scale.set(0.1, 1, 1);
-    sail.position.y = 4.4;
-    g.add(sail);
-    scene.add(g);
-    ships.push({ g, x: (rnd() - 0.5) * 300, speed: 2 + rnd() * 2, off: rnd() * 800, sail: true });
-  }
-  return (t) => {
-    for (const s of ships) {
-      const z = ((t * s.speed + s.off + 900) % 1800) - 900;
-      s.g.position.set(s.x, s.sail ? 0.3 : 0, z);
-      s.g.rotation.y = s.speed > 0 ? 0 : Math.PI;
-      s.g.rotation.z = Math.sin(t * 0.8 + s.off) * (s.sail ? 0.06 : 0.01);
-    }
-  };
-}
-
-function valleyDecor(scene, ctx) {
-  const { h, S, rnd, base } = ctx;
-  scatter(scene, {
-    count: 1100, area: 1250, h, kind: 'blob', scale: [5, 9], seed: 41, colors: [C(0x4f6f2c), C(0x62803a), C(0x3e5a28), C(0x7a8a3a)],
-    accept: (x, z, y, sl) => fbm(x * 0.012, z * 0.012, 3) > 0.08 && !(Math.abs(z) < 16 && Math.abs(x) < 700) && sl < 0.8,
-  });
-  scatter(scene, {
-    count: 160, area: 300, h, kind: 'blob', scale: [3, 6], seed: 42, colors: [C(0x4f6f2c), C(0x3e5a28)],
-    accept: (x, z, y) => y > -0.5 && y < 2 && Math.abs(z) > 14,
-  });
-  // деревня
-  const wallC = [0xefe6d2, 0xd8c3a5, 0xc9d3c3, 0xe6d7b8];
-  const roofC = [0x8a3b2c, 0x5d4033, 0x3f5560];
-  for (let i = 0; i < 18; i++) {
-    const x = S / 2 + 60 + rnd() * 120;
-    const z = 40 + rnd() * 120;
-    const y = base(x, z);
-    const g = new THREE.Group();
-    const w = 6 + rnd() * 3;
-    const d = 8 + rnd() * 4;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 4, d), new THREE.MeshStandardMaterial({ color: wallC[i % wallC.length], roughness: 0.9 }));
-    body.position.y = 2;
-    g.add(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) * 0.55, 3, 4), new THREE.MeshStandardMaterial({ color: roofC[i % roofC.length], roughness: 0.8 }));
-    roof.position.y = 5.5;
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(w / d, 1, 1);
-    g.add(roof);
-    g.position.set(x, y, z);
-    g.rotation.y = rnd() * Math.PI;
-    g.traverse((o) => (o.castShadow = o.receiveShadow = true));
-    scene.add(g);
-  }
-  return null;
-}
-
-function lakeDecor(scene, ctx) {
-  const { h, S } = ctx;
-  scatter(scene, {
-    count: 1700, area: 1250, h, kind: 'conifer', scale: [7, 13], seed: 51, colors: [C(0x22381f), C(0x2c4628), C(0x324f2b)],
-    accept: (x, z, y, sl) => y > 2.6 && sl < 0.9 && !(Math.abs(z) < 16 && Math.abs(x) < 500),
-  });
-  scatter(scene, {
-    count: 900, area: 700, h, kind: 'conifer', scale: [1.2, 2.2], seed: 52, colors: [C(0x8c8a48), C(0x7a7d3e), C(0xa09a5a)],
-    accept: (x, z, y) => y > -1.2 && y < 1.4 && Math.abs(z) > 10,
-  });
-  return null;
-}
-
-const DECOR = { canal: canalDecor, river: riverDecor, gorge: gorgeDecor, strait: straitDecor, valley: valleyDecor, lake: lakeDecor };
-
-// ───────── подъездные дороги (лента по рельефу с бортиками)
-function approachRoads(scene, roadY, S, W, length) {
-  const roadMap = roadTexture().clone();
-  const railMap = railTexture().clone();
-  roadMap.needsUpdate = railMap.needsUpdate = true;
-  roadMap.repeat.set(length / 12, 1);
-  railMap.repeat.set(length / 9, 1);
-  const roadMat = new THREE.MeshStandardMaterial({ map: roadMap, roughness: 0.9 });
-  const sideMat = new THREE.MeshStandardMaterial({ color: 0xa8a39a, map: concreteTexture(), roughness: 0.9, side: THREE.DoubleSide });
-  const segs = Math.round(length / 2);
-  for (const s of [-1, 1]) {
-    const x0 = s * (S / 2 + 0.5);
-    const geo = new THREE.PlaneGeometry(length, W - 2.2, segs, 1);
-    geo.rotateX(-Math.PI / 2);
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = x0 + s * (p.getX(i) + length / 2);
-      p.setX(i, x);
-      p.setY(i, roadY(x) - 0.06);
-    }
-    geo.computeVertexNormals();
-    const road = new THREE.Mesh(geo, roadMat);
-    road.receiveShadow = true;
-    scene.add(road);
-    for (const z of [-(W / 2 - 0.4), W / 2 - 0.4]) {
-      const sg = new THREE.PlaneGeometry(length, 4.5, segs, 1);
-      const sp = sg.attributes.position;
-      for (let i = 0; i < sp.count; i++) {
-        const x = x0 + s * (sp.getX(i) + length / 2);
-        const top = sp.getY(i) > 0;
-        sp.setXYZ(i, x, roadY(x) + (top ? 0.5 : -4), z);
-      }
-      sg.computeVertexNormals();
-      const side = new THREE.Mesh(sg, sideMat);
-      side.castShadow = side.receiveShadow = true;
-      scene.add(side);
-    }
-    const shoulder = new THREE.PlaneGeometry(length, W + 3, segs, 1);
-    shoulder.rotateX(-Math.PI / 2);
-    const shp = shoulder.attributes.position;
-    for (let i = 0; i < shp.count; i++) {
-      const x = x0 + s * (shp.getX(i) + length / 2);
-      shp.setX(i, x);
-      shp.setY(i, roadY(x) - 0.3);
-    }
-    shoulder.computeVertexNormals();
-    scene.add(new THREE.Mesh(shoulder, new THREE.MeshStandardMaterial({ color: 0x6e675e, roughness: 1 })));
-  }
-  return {
-    setSurface(kind) {
-      roadMat.map = kind === 'rail' ? railMap : roadMap;
-      roadMat.needsUpdate = true;
-    },
-  };
-}
-
-export function createLocationWorld(loc, renderer) {
-  const sc = loc.scene;
-  const st = STYLE[sc.kind];
-  const S = sc.span;
-  const D = sc.deckY;
-  const W = st.W;
-  const bankY = sc.bankY;
-  const waterY = sc.waterY;
-  const scene = new THREE.Scene();
-
-  // небо и окружение
-  const phi = THREE.MathUtils.degToRad(90 - sc.sun.elevation);
-  const theta = THREE.MathUtils.degToRad(sc.sun.azimuth);
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
-  const makeSky = () => {
-    const sky = new Sky();
-    sky.scale.setScalar(20000);
-    const u = sky.material.uniforms;
-    u.turbidity.value = st.turbidity;
-    u.rayleigh.value = st.rayleigh;
-    u.mieCoefficient.value = 0.005;
-    u.mieDirectionalG.value = 0.82;
-    u.sunPosition.value.copy(sunDir);
-    return sky;
-  };
-  scene.add(makeSky());
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  envScene.add(makeSky());
-  const envRT = pmrem.fromScene(envScene, 0.02);
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.55;
-  pmrem.dispose();
-  scene.fog = new THREE.FogExp2(st.fog, sc.fog);
-
-  const sun = new THREE.DirectionalLight(st.sunColor, st.sunI);
-  const R = S * 0.85 + 50;
-  sun.position.copy(sunDir).multiplyScalar(R * 3).add(new THREE.Vector3(0, D * 0.5, 0));
-  sun.target.position.set(0, D * 0.5, 0);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: R * 7 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.6;
-  scene.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight(st.hemi[0], st.hemi[1], st.hemi[2]));
-
-  const { h, base, roadY } = makeHeight(sc.kind, S, bankY, D, W);
-  scene.add(buildTerrain(h, makeColor(sc.kind, bankY), st.size, st.res));
+  const sides = new THREE.Mesh(slab.side, new THREE.MeshStandardMaterial({ color: COL.side, map: strata, roughness: 0.95 }));
+  sides.receiveShadow = false;
+  scene.add(sides);
+  scene.add(new THREE.Mesh(slab.rim, new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.rim).multiplyScalar(1.6) })));
 
   const water = createWater({
-    size: st.size * 3, y: waterY, deep: st.deep, shallow: st.shallow, horizon: st.horizon, zenith: st.zenith,
-    sunDir, sunColor: st.sunColor, flowSpeed: st.flow, foam: st.foam, waveAmp: st.wave, normalStr: st.nstr, scale: st.scale,
+    x0: -X + 0.02, x1: X - 0.02, z0: -Z + 0.02, z1: Z - 0.02, y: waterY, color: COL.water,
+    flowSpeed: look.flow.speed, density: look.flow.density, lane: look.flow.lane, sides: slab.water,
   });
   scene.add(water);
 
-  addClouds(scene, { count: 14, radius: st.size * 1.6, height: 420, seed: S, tint: st.horizon, opacity: 0.5 });
-
   const camPos = new THREE.Vector3(...sc.cam.pos);
   const camTarget = new THREE.Vector3(...sc.cam.target);
-  camPos.y = Math.max(camPos.y, base(camPos.x, camPos.z) + 10);
-  AVOID = [camPos, camTarget];
+  if (Math.abs(camPos.x) < X && Math.abs(camPos.z) < Z) camPos.y = Math.max(camPos.y, F.at(camPos.x, camPos.z) + 10);
+  const clip = [new THREE.Plane(new THREE.Vector3(0, 0, 1), Z - 0.3), new THREE.Plane(new THREE.Vector3(0, 0, -1), Z - 0.3)];
   const rnd = mulberry32(S * 7 + 3);
-  const decorUpdate = DECOR[sc.kind](scene, { h, base, S, D, W, bankY, rnd });
-  const approaches = approachRoads(scene, roadY, S, W, Math.min(st.size / 2 - S / 2 - 10, 300));
+  const decorUpdate = DECOR[sc.kind]({ scene, F, S, D, W, X, Z, bankY, rnd, clip, avoid: [camPos, camTarget] });
+  const approaches = approachRoads(scene, F, roadY, S, W, X);
 
   const slot = new THREE.Group();
   scene.add(slot);
   const traffic = new Traffic(scene);
   let bridge = null;
-  const groundAt = (x) => base(x, 0);
+  const groundAt = (x) => F.at(x, 0);
 
   const world = {
     kind: 'location',
@@ -697,7 +896,7 @@ export function createLocationWorld(loc, renderer) {
     },
     cam: { pos: camPos, target: camTarget },
     view: sc.view ? { pos: new THREE.Vector3(...sc.view.pos), target: new THREE.Vector3(...sc.view.target) } : null,
-    heightAt: h,
+    heightAt: (x, z) => F.at(x, z),
     groundAt,
     setBridge(type, spans = 1, color) {
       this.clearBridge();

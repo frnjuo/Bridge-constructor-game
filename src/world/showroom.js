@@ -10,8 +10,8 @@ const SPANS = { beam: 2 };
 
 export function createShowroom(renderer) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a1626);
-  scene.fog = new THREE.Fog(0x0a1626, 260, 620);
+  scene.background = new THREE.Color(0x07090d);
+  scene.fog = new THREE.Fog(0x07090d, 260, 620);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.35;
