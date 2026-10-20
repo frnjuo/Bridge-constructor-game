@@ -34,8 +34,9 @@ const diffHtml = (n) => `<span class="diff">${[1, 2, 3, 4].map((i) => `<i class=
 const pct = (u) => `${Math.round(u * 100)}%`;
 const uColor = (u) => (u > 1 ? 'var(--red)' : u > 0.8 ? 'var(--orange)' : 'var(--teal)');
 // строка панели свойств: метка … [значение | ед.]; bar — доля для тонкой шкалы внутри поля
+// длинное слово в поле значения («суглинок») — плотнее, чтобы не обрезалось на малых экранах
 const prop = (label, value, unit = '', { cls = '', bar = null } = {}) =>
-  `<div class="prop ${cls}"><span class="pl">${label}</span><span class="pv">${value}${
+  `<div class="prop ${cls} ${String(value).replace(/<[^>]*>/g, '').length > 7 ? 'long' : ''}"><span class="pl">${label}</span><span class="pv">${value}${
     bar === null ? '' : `<i style="width:${Math.round(clamp(bar, 0.04, 1) * 100)}%"></i>`
   }</span><span class="pu">${unit}</span></div>`;
 
@@ -419,6 +420,13 @@ export function createApp(engine, { demo = false } = {}) {
 
   const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const rightEdge = (el) => el.offsetLeft + el.offsetWidth;
+  // карточка с прокруткой: нижний край растворяется (класс clip), иначе текст выглядит обрезанным
+  const markClip = (el) => {
+    const b = el && $('.props-body', el);
+    if (!b) return;
+    b.classList.remove('clip');
+    b.classList.toggle('clip', b.scrollHeight > b.clientHeight + 1);
+  };
 
   // Свободная область конструктора: между плитками слева и слотом правой панели
   function buildBounds() {
@@ -530,6 +538,54 @@ export function createApp(engine, { demo = false } = {}) {
     return { pos, target: tgt.clone() };
   }
 
+  // Ракурс библиотеки: дистанция подбирается под модель так, чтобы мост с анкерами и боковыми
+  // пролётами помещался между списком и карточкой при любом повороте медленного облёта
+  function libCam(room) {
+    const target = new THREE.Vector3(0, room.D * 0.75, 0);
+    const b = room.bridge;
+    if (!b) return { pos: room.cam.pos.clone(), target };
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const r = remPx();
+    const half = ($('#lib-details').offsetLeft - rightEdge($('#lib-list'))) / 2 - 1.5 * r;
+    const kx = half / (W / 2);
+    const kTop = (H / 2 - 13 * r) / (H / 2);
+    const box = new THREE.Box3().setFromObject(b.group);
+    const pts = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
+    const cam = fitCamera;
+    cam.fov = engine.camera.fov;
+    cam.aspect = W / H;
+    cam.near = engine.camera.near;
+    cam.far = engine.camera.far;
+    cam.updateProjectionMatrix();
+    const dir = room.cam.pos.clone().sub(target);
+    const up = new THREE.Vector3(0, 1, 0);
+    const fits = (s) => {
+      for (let a = 0; a < 16; a++) {
+        cam.position.copy(target).addScaledVector(dir.clone().applyAxisAngle(up, (a / 16) * Math.PI * 2), s);
+        cam.lookAt(target);
+        cam.updateMatrixWorld();
+        for (const p of pts) {
+          const v = p.clone().project(cam);
+          if (v.z > 1 || Math.abs(v.x) > kx || v.y > kTop) return false;
+        }
+      }
+      return true;
+    };
+    // не ближе исходного ракурса зала: отодвигаем только то, что в него не помещается
+    let lo = 1;
+    let hi = 3;
+    if (fits(lo)) hi = lo;
+    else
+      for (let i = 0; i < 14; i++) {
+        const m = (lo + hi) / 2;
+        if (fits(m)) hi = m;
+        else lo = m;
+      }
+    return { pos: target.clone().addScaledVector(dir, hi), target };
+  }
+
   // Восьмиугольная HUD-рамка вокруг моста: разрывы сверху/снизу и там, где к ней «пристыкованы» панели
   function drawFrame() {
     const svg = $('#hud-frame');
@@ -631,6 +687,13 @@ export function createApp(engine, { demo = false } = {}) {
     else if (screen !== 'build') state.returnResult = false;
     state.screen = screen;
     if (screen === 'theory' && prev !== 'theory') state.backTo = ['library', 'build', 'locations'].includes(prev) ? prev : 'menu';
+    // смена 3D-сцены: сначала затемнение, потом новый интерфейс — иначе он мелькает поверх старой сцены
+    const target = { menu: worlds.get('strait'), locations: worlds.get(state.locId), build: worlds.get(state.locId), library: showroom }[screen];
+    if (prev !== null && screen !== 'theory' && (!target || target !== engine.world)) {
+      transitioning = true;
+      await fadeTo(1, 0.3);
+      if (nav !== navSeq) return;
+    }
     $$('.screen').forEach((s) => s.classList.toggle('active', s.id === `scr-${screen}`));
     $('#head').classList.toggle('hidden', !['locations', 'library', 'theory'].includes(screen));
     $('#settings').classList.remove('show');
@@ -652,6 +715,7 @@ export function createApp(engine, { demo = false } = {}) {
     } else if (screen === 'theory') {
       state.theoryId = opts.chapter || state.theoryId;
       renderTheory();
+      transitioning = false;
       engine.setInteractive(false);
       engine.setOrbit(0.03);
     } else if (screen === 'build') {
@@ -701,7 +765,7 @@ export function createApp(engine, { demo = false } = {}) {
       const b = bridgeById(state.libBridge);
       w.setBridge(b.id, b.color);
       bridgeUniforms.uViz.value = state.libForces ? 2 : 0;
-      cam = { pos: w.cam.pos, target: new THREE.Vector3(0, w.D * 0.75, 0) };
+      cam = libCam(w);
     } else {
       w = getWorld(state.locId);
       if (state.bridgeId) {
@@ -714,7 +778,7 @@ export function createApp(engine, { demo = false } = {}) {
     const sameWorld = engine.world === w;
     if (!sameWorld) {
       transitioning = true;
-      if (prev !== null) await fadeTo(1, 0.3);
+      if (prev !== null && +fadeEl.style.opacity < 1) await fadeTo(1, 0.3); // go() обычно уже затемнил
       if (nav !== navSeq) return; // пока гасли, начался другой переход — он и решает, что показать
       engine.setWorld(w, cam);
       updateShift();
@@ -790,6 +854,7 @@ export function createApp(engine, { demo = false } = {}) {
         <div class="sec">Задание</div>
         <p class="txt">${l.task}</p>
       </div>`;
+    markClip($('#loc-details'));
   }
 
   async function selectLocation(id) {
@@ -850,6 +915,7 @@ export function createApp(engine, { demo = false } = {}) {
         <div class="sec">Примеры</div>
         <p class="txt">${b.examples.join(' · ')}</p>
       </div>`;
+    markClip($('#lib-details'));
   }
 
   async function selectLibBridge(id) {
@@ -859,7 +925,7 @@ export function createApp(engine, { demo = false } = {}) {
     const room = getRoom();
     const b = bridgeById(id);
     const built = room.setBridge(id, b.color);
-    const cam = { pos: room.cam.pos.clone(), target: new THREE.Vector3(0, room.D * 0.75, 0) };
+    const cam = libCam(room);
     engine.flyTo(cam.pos, cam.target, 1.2);
     viewLimits(room, cam, false);
     await reveal(built, 1.3);
@@ -870,6 +936,7 @@ export function createApp(engine, { demo = false } = {}) {
     bridgeUniforms.uViz.value = state.libForces ? 2 : 0;
     $('#lib-details .check-row')?.classList.toggle('on', state.libForces);
     $('#lib-legend')?.classList.toggle('hidden', !state.libForces);
+    markClip($('#lib-details'));
   }
 
   // ────────────────────────────── теория
@@ -931,7 +998,11 @@ export function createApp(engine, { demo = false } = {}) {
     if (state.quiz[t.id] === t.quiz.answer) return; // уже отвечено верно
     state.quiz[t.id] = i;
     if (i === t.quiz.answer) state.read.add(t.id);
+    // статья перерисовывается вместе с тестом — место чтения сохраняется
+    const art = $('#th-article');
+    const top = art.scrollTop;
     renderTheory();
+    art.scrollTop = top;
   }
 
   // ────────────────────────────── настройки
@@ -1418,7 +1489,11 @@ export function createApp(engine, { demo = false } = {}) {
     if (state.stressMap && fx.mode !== 'none') u.uGlow.value *= fx.mode === 'fail' ? 0.2 : 0;
   }
 
-  window.addEventListener('resize', () => updateShift());
+  window.addEventListener('resize', () => {
+    updateShift();
+    markClip($('#loc-details'));
+    markClip($('#lib-details'));
+  });
   applyPrefs();
   renderSettings();
 

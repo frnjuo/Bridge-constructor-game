@@ -167,6 +167,23 @@ export const haloMaterial = new THREE.ShaderMaterial({
     }`,
 });
 
+// Материал глубины для теней моста: те же прогиб, дрожание и «сборка» (uReveal), что у видимой модели, —
+// иначе ещё не появившиеся части отбрасывают тень, а провисший пролёт — тень прямого
+export const bridgeDepthMaterial = (() => {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, bridgeUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + VERT_PARS)
+      .replace('#include <project_vertex>', VERT_PROJECT);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uReveal;\nvarying vec3 vBWorld;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vBWorld.x > uReveal) discard;');
+  };
+  m.customProgramCacheKey = () => 'bridge-depth-v1';
+  return m;
+})();
+
 /**
  * opts: color, metalness, roughness, map, role ('c'|'t'|'b'|'n'), sb, sp (напряжение у опор и в середине пролёта), halfH
  */

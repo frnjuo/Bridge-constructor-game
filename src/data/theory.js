@@ -3,7 +3,7 @@
 const svgBeam = `
 <svg class="diagram" viewBox="0 0 620 210" role="img" aria-label="Работа балки на изгиб">
   <defs>
-    <marker id="arD" viewBox="0 0 10 10" refX="5" refY="9" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 0 L5 10z" fill="currentColor"/></marker>
+    <marker id="arD" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="currentColor"/></marker>
   </defs>
   <g fill="none" stroke="currentColor" stroke-width="2">
     <path d="M40 60 Q280 120 520 60" stroke="#C9C9CC" stroke-width="3" stroke-dasharray="6 6"/>
@@ -22,15 +22,15 @@ const svgBeam = `
 const svgArch = `
 <svg class="diagram" viewBox="0 0 560 210" role="img" aria-label="Распор арки">
   <defs>
-    <marker id="arA" viewBox="0 0 10 10" refX="5" refY="9" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 0 L5 10z" fill="currentColor"/></marker>
+    <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="currentColor"/></marker>
   </defs>
   <path d="M30 170 H110 V150 Q280 10 450 150 V170 H530" fill="none" stroke="currentColor" stroke-width="2"/>
   <path d="M110 150 Q280 10 450 150" fill="none" stroke="var(--c-compress)" stroke-width="12" opacity=".6"/>
   <path d="M20 170 h90 v30 h-90z M450 170 h90 v30 h-90z" fill="var(--c-panel-3)" stroke="currentColor" stroke-width="2"/>
   <g stroke="#C9C9CC" stroke-width="3" marker-end="url(#arA)">
-    <line x1="150" y1="140" x2="90" y2="176"/><line x1="410" y1="140" x2="470" y2="176"/>
+    <line x1="110" y1="150" x2="62" y2="176"/><line x1="450" y1="150" x2="498" y2="176"/>
   </g>
-  <g stroke="currentColor" stroke-width="2.4" marker-end="url(#arA)"><line x1="280" y1="0" x2="280" y2="56"/></g>
+  <g stroke="currentColor" stroke-width="2.4" marker-end="url(#arA)"><line x1="280" y1="0" x2="280" y2="74"/></g>
   <text x="280" y="125" text-anchor="middle" class="d-cap">Арка целиком сжата</text>
   <text x="62" y="140" text-anchor="middle" class="d-lbl">распор</text><text x="500" y="140" text-anchor="middle" class="d-lbl">распор</text>
 </svg>`;
@@ -51,7 +51,7 @@ const svgSusp = `
 const svgSafety = `
 <svg class="diagram" viewBox="0 0 560 170" role="img" aria-label="Коэффициент использования">
   <rect x="30" y="49" width="500" height="8" fill="#444"/>
-  <rect x="30" y="49" width="300" height="8" fill="var(--c-ok)"/>
+  <rect x="30" y="49" width="240" height="8" fill="var(--c-ok)"/>
   <rect x="30" y="109" width="500" height="8" fill="#444"/>
   <rect x="30" y="109" width="500" height="8" fill="var(--c-fail)"/>
   <line x1="430" y1="28" x2="430" y2="140" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/>

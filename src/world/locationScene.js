@@ -863,6 +863,8 @@ export function createLocationWorld(loc, renderer) {
   Object.assign(key.shadow.camera, { left: -Rs, right: Rs, top: Rs, bottom: -Rs, near: 1, far: Rs * 4 });
   key.shadow.bias = -0.0005;
   key.shadow.normalBias = Math.max(0.4, Rs / 400);
+  // тень не в полную черноту: на ступенчатых стенах тень моста иначе читается как прорези в рельефе
+  key.shadow.intensity = 0.8;
   scene.add(key, key.target);
   const rim = new THREE.DirectionalLight(0x6fb6ff, 1.1);
   rim.position.set(-Math.sin(az) * 140, 70, -Math.cos(az) * 140);

@@ -126,7 +126,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .side-l, .side-r { position: absolute; top: 12.5rem; bottom: 8rem; pointer-events: auto; transition: transform .55s var(--ease), opacity .45s; }
 .side-l { left: 6rem; width: 31rem; }
 .side-r { right: 6rem; width: 25rem; }
-#loc-details, #lib-details { bottom: auto; max-height: calc(100% - 20.5rem); }
+/* карточки справа растут вниз до строки «НАЗАД / действие» (5,5rem от низа), а не до 8rem, как списки */
+#loc-details, #lib-details { bottom: auto; max-height: calc(100% - 18rem); }
+/* если содержимое всё же не помещается (малые экраны) — нижний край растворяется, видно, что есть прокрутка */
+.props-body.clip { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.6rem), transparent); padding-bottom: 2rem; }
 .screen:not(.active) .side-l { transform: translateX(-2.5rem); opacity: 0; }
 .screen:not(.active) .side-r { transform: translateX(2.5rem); opacity: 0; }
 
@@ -208,6 +211,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .prop .pv { padding: 0 .6rem; font: 500 var(--fs-t)/1 var(--font-d); letter-spacing: .04em; text-transform: uppercase; }
 .prop .pu { padding: 0 .45rem; background: var(--field-2); font: 500 var(--fs-s)/1 var(--font-b); letter-spacing: .02em; color: var(--text-2); }
 .prop .pv > i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--blue); }
+.prop.long .pv { padding: 0 .4rem; font-size: var(--fs-s); letter-spacing: 0; }
 .prop.bad .pv { color: var(--red); }
 .prop.hi .pv { background: var(--blue); border-color: var(--blue); }
 .prop.hi .pu { color: var(--text-2); }
@@ -224,7 +228,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .box .ic { width: .85rem; height: .85rem; stroke-width: 3; opacity: 0; }
 .on > .box, .box.on { background: var(--blue); border-color: var(--blue); }
 .on > .box .ic, .box.on .ic { opacity: 1; }
-.legend-in { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem 1rem; padding: .9rem .9rem .2rem; font: 400 var(--fs-xs)/1 var(--font-d); letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); transition: opacity .3s; }
+.legend-in { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1rem; padding: .7rem .9rem 0; font: 400 var(--fs-xs)/1 var(--font-d); letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); transition: opacity .3s; }
 .legend-in.hidden { display: none; }
 .sw { display: inline-block; width: 1.5rem; height: .35rem; margin-right: .5rem; vertical-align: middle; }
 

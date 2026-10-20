@@ -4,7 +4,7 @@
 //   spans — число пролётов (для многопролётных схем), groundAt(x) — отметка земли/дна под осью моста,
 //   heightAt(x, z) — отметка рельефа в любой точке (если есть): по ней опоры доводятся до земли.
 import * as THREE from 'three';
-import { bridgeMaterial, haloMaterial } from './materials.js';
+import { bridgeMaterial, bridgeDepthMaterial, haloMaterial } from './materials.js';
 import { roadTexture, railTexture, concreteTexture } from './textures.js';
 import { clamp } from './noise.js';
 
@@ -564,6 +564,9 @@ export function buildBridge(type, ctx) {
   // ореол для свечения при отказе / успехе
   const halo = new THREE.Group();
   res.group.updateMatrixWorld(true);
+  res.group.traverse((o) => {
+    if (o.isMesh && o.material?.userData?.bridge) o.customDepthMaterial = bridgeDepthMaterial;
+  });
   res.group.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh) return;
     const h = new THREE.Mesh(o.geometry, haloMaterial);

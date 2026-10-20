@@ -18,7 +18,7 @@ const HOVERABLE = '[data-act]';
 // Оформление титульного кадра в духе слайдов референса: тонкие линии рамки с изломом 45°,
 // мелкие подписи по углам и номер в скошенной плашке справа внизу
 const SLIDE_FRAME = `<svg class="tc-frame" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
-  <path d="M880 0 L908 32 H1920"/><path d="M700 0 L1060 360"/><path d="M1920 300 H1600 L1550 350 V560 L1600 610 H1920"/><path d="M1814 1080 V1040 L1856 998 H1920"/>
+  <path d="M880 0 L908 32 H1920"/><path d="M700 0 L940 240"/><path d="M1920 300 H1600 L1550 350 V560 L1600 610 H1920"/><path d="M1814 1080 V1040 L1856 998 H1920"/>
 </svg><div class="tc-corner tl">Прототип 2.0</div><div class="tc-corner bl">2026</div><div class="tc-corner br" id="tc-num">00</div>`;
 
 export function runDemo(app, engine, { capture = false } = {}) {
@@ -203,6 +203,7 @@ export function runDemo(app, engine, { capture = false } = {}) {
     await wait(2.6);
     await moveTo('#loc-details .prop.bad', 0.8);
     await wait(1.0);
+    hideCaption(); // подпись этапа 03 не должна оставаться поверх конструктора
     await click('#scr-locations .txt-btn.primary');
     await wait(1.0);
 
@@ -268,7 +269,10 @@ export function runDemo(app, engine, { capture = false } = {}) {
       '08'
     );
     await wait(5.0);
+    // в конце гаснет и заставка (она выше слоя затемнения), затем полсекунды чёрного кадра
+    $('#titlecard').classList.remove('show');
     await app.fadeTo(1, 1.2);
+    await wait(0.5);
     mark('end');
     state.done = true;
   }

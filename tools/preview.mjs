@@ -169,7 +169,16 @@ function auditPage(minPx) {
     const clipX = cs.overflowX === 'hidden' || cs.overflowX === 'clip';
     if (clipX && el.scrollWidth > el.clientWidth + 1) out.push(`ОБРЕЗ ${name(el)} «${txt.slice(0, 30)}»`);
     const r = el.getBoundingClientRect();
-    if (el.children.length === 0 && (r.right > W + 1 || r.left < -1 || r.bottom > H + 1)) out.push(`ЗА ЭКРАНОМ ${name(el)} «${txt.slice(0, 30)}»`);
+    // содержимое, скрытое прокручиваемым или обрезающим контейнером, за экран не считается
+    let hidden = false;
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const o = getComputedStyle(e).overflowY;
+      if (o === 'visible') continue;
+      const pr = e.getBoundingClientRect();
+      if (r.top >= pr.bottom - 1 || r.bottom <= pr.top + 1) hidden = true;
+      break;
+    }
+    if (!hidden && el.children.length === 0 && (r.right > W + 1 || r.left < -1 || r.bottom > H + 1)) out.push(`ЗА ЭКРАНОМ ${name(el)} «${txt.slice(0, 30)}»`);
   }
   // 3) наложения крупных блоков
   const SEL = [

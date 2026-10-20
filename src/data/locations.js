@@ -104,7 +104,7 @@ export const LOCATIONS = [
       bankY: 66,
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
-      cam: { pos: [42, 62, 162], target: [0, 56, 0] },
+      cam: { pos: [48, 100, 162], target: [0, 58, 0] },
       view: { pos: [79, 318, 514], target: [0, 30, -10] },
     },
   },
