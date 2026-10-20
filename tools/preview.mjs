@@ -46,7 +46,8 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 await page.goto(pathToFileURL(path.join(root, 'index.html')).href + '?capture&preset');
 await page.waitForFunction(() => window.MOSTOSTROY?.ready, null, { timeout: 120000 });
-if (noui) await page.addStyleTag({ content: '#ui,#fade{display:none!important}' });
+// интерфейс скрывается через visibility: раскладка панелей (и подбор ракурса по ним) не меняется
+if (noui) await page.addStyleTag({ content: '#ui,#ui *,#fade{visibility:hidden!important}' });
 
 const adv = (sec) =>
   page.evaluate(async (sec) => {
@@ -74,7 +75,7 @@ for (const spec of specs) {
     run(`a.go('theory', { chapter: '${a1 || 'forces'}', force: true });`);
     await adv(1.5);
   } else if (kind === 'settings') {
-    run(`a.go('locations', { force: true }); document.querySelector('#settings')?.classList.add('show');`);
+    run(`a.go('locations', { force: true }); a.openSettings();`);
     await adv(2.5);
   } else if (kind === 'build') {
     run(`a.state.locId = '${a1 || 'gorge'}'; a.state.bridgeId = null; a.go('build', { force: true });`);

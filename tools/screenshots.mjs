@@ -108,7 +108,7 @@ await app(() => { const a = window.MOSTOSTROY.app; a.chooseBridge('pontoon'); a.
 await adv(2.2);
 await shot('16-lake-pontoon');
 
-await app(() => { window.MOSTOSTROY.app.go('locations'); document.querySelector('#settings').classList.add('show'); });
+await app(() => { window.MOSTOSTROY.app.go('locations'); window.MOSTOSTROY.app.openSettings(); });
 await adv(2.5);
 await shot('17-settings');
 

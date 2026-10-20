@@ -1,7 +1,8 @@
 // Процедурные 3D-модели семи типов мостов из библиотеки.
 // Все модели строятся по одним входным параметрам и поэтому «встают» в любую локацию.
 //   S — пролёт (условные ед.), D — отметка верха проезжей части, W — ширина,
-//   spans — число пролётов (для многопролётных схем), groundAt(x) — отметка земли/дна под осью моста.
+//   spans — число пролётов (для многопролётных схем), groundAt(x) — отметка земли/дна под осью моста,
+//   heightAt(x, z) — отметка рельефа в любой точке (если есть): по ней опоры доводятся до земли.
 import * as THREE from 'three';
 import { bridgeMaterial, haloMaterial } from './materials.js';
 import { roadTexture, railTexture, concreteTexture } from './textures.js';
@@ -12,6 +13,16 @@ const Y = new THREE.Vector3(0, 1, 0);
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 10, 1);
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Низшая отметка рельефа под опорой (x ± hw, z ∈ [z0, z1]): на ступенчатом макете соседние точки
+// могут лежать на разных уступах, а опора не должна повисать над нижним из них
+function footing(ctx, x, hw, z0, z1) {
+  if (!ctx.heightAt) return ctx.groundAt(x);
+  let y = Infinity;
+  for (let i = 0; i <= 4; i++)
+    for (let j = 0; j <= 2; j++) y = Math.min(y, ctx.heightAt(x - hw + (2 * hw * i) / 4, z0 + ((z1 - z0) * j) / 2));
+  return y;
+}
 
 function shadowed(m) {
   m.castShadow = true;
@@ -173,7 +184,8 @@ function buildBeam(ctx) {
   const pMat = mats.comp(0.55, 0.55);
   for (let i = 1; i < n; i++) {
     const x = -S / 2 + i * Ls;
-    pier(g, pMat, mats.concrete, x, ctx.groundAt(x) - 2, girderTop - h, W, clamp(Ls * 0.03, 0.6, 1.4));
+    const r = clamp(Ls * 0.03, 0.6, 1.4);
+    pier(g, pMat, mats.concrete, x, footing(ctx, x, r, -W * 0.3, W * 0.3) - 2, girderTop - h, W, r);
   }
   abutments(g, mats, S, D, W, ctx.bankY);
   return { group: g, mats, spans: n };
@@ -220,7 +232,8 @@ function buildTruss(ctx) {
       }
     }
     for (let i = 0; i <= P; i++) member(g, v3(xa + i * p, yB - 0.5, -zT), v3(xa + i * p, yB - 0.5, zT), 0.5, 0.8, mFloor);
-    if (s > 0) pier(g, mats.comp(0.55, 0.55), mats.concrete, xa, ctx.groundAt(xa) - 2, yB - 1.0, W + 1.5, clamp(Ls * 0.025, 0.7, 1.5));
+    const r = clamp(Ls * 0.025, 0.7, 1.5);
+    if (s > 0) pier(g, mats.comp(0.55, 0.55), mats.concrete, xa, footing(ctx, xa, r, -(W + 1.5) * 0.3, (W + 1.5) * 0.3) - 2, yB - 1.0, W + 1.5, r);
   }
   deck(g, mats, -S / 2 - 1, S / 2 + 1, D, W);
   abutments(g, mats, S, D, W, ctx.bankY);
@@ -347,7 +360,7 @@ function buildCantilever(ctx) {
   }
   for (const s of [-1, 1]) {
     const x = (s * S) / 2;
-    const gy = ctx.groundAt(x - s * 2);
+    const gy = footing(ctx, x, 4, -W / 2 - 2.5, W / 2 + 2.5);
     block(g, x - 4, x + 4, Math.min(gy, ctx.bankY) - 12, yB - 0.9, -W / 2 - 2.5, W / 2 + 2.5, mats.concrete);
     const xe = s * xEnd;
     block(g, xe - 2.5, xe + 2.5, ctx.bankY - 12, yB - 0.9, -W / 2 - 1.5, W / 2 + 1.5, mats.concrete);
@@ -374,7 +387,7 @@ function buildCable(ctx) {
   const pw = clamp(S * 0.012, 1.2, 3.2);
   for (const s of [-1, 1]) {
     const xp = s * P;
-    const gy = ctx.groundAt(xp + s * 3);
+    const gy = footing(ctx, xp, pw * 0.5, -(W / 2 + 2.4), W / 2 + 2.4);
     const yJ = D + Hp * 0.6;
     for (const z of [-1, 1]) {
       member(g, v3(xp, Math.min(gy, D - 4) - 3, z * (W / 2 + 2.4)), v3(xp, yJ, z * 0.8), pw, pw, pyl, 10);
@@ -416,7 +429,7 @@ function buildSuspension(ctx) {
   const lw = clamp(S * 0.012, 1.4, 3.6);
   for (const s of [-1, 1]) {
     const xp = s * P;
-    const gy = ctx.groundAt(xp + s * 3);
+    const gy = footing(ctx, xp, lw * 0.5, -zc, zc);
     for (const z of [-zc, zc]) member(g, v3(xp, Math.min(gy, D - 4) - 3, z), v3(xp, yTop + 1.6, z), lw, lw * 1.2, tw, 12);
     for (const f of [0.98, 0.7, 0.42]) member(g, v3(xp, D + Ht * f, -zc), v3(xp, D + Ht * f, zc), lw * 0.8, lw * 0.9, tw);
     member(g, v3(xp, D - 2.6, -zc), v3(xp, D - 2.6, zc), lw * 0.8, 1.4, tw);
@@ -475,12 +488,13 @@ function buildPontoon(ctx) {
   const mats = makeMats(ctx.color, 'steel');
   const wy = ctx.waterY ?? 0;
   const top = wy + 1.35;
-  const ramp = 7;
+  // съезд с берега на понтоны: на высоких берегах он длиннее (уклон не круче ~1:2,2) и стоит на стойках
+  const drop = D - top;
+  const ramp = clamp(drop * 2.2, 7, S * 0.32);
   const x0 = -S / 2 + ramp;
   const x1 = S / 2 - ramp;
   const L = 8;
   const N = Math.max(3, Math.round((x1 - x0) / L));
-  const hull = mats.comp(0.5, 0.5);
   const hullMat = bridgeMaterial({ color: ctx.color, metalness: 0.4, roughness: 0.5, role: 'c', sb: 0.5, sp: 0.5 });
   const pl = (x1 - x0) / N;
   for (let i = 0; i < N; i++) {
@@ -489,11 +503,17 @@ function buildPontoon(ctx) {
     block(g, xa, xb, wy - 1.1, top - 0.6, -W / 2 - 0.8, W / 2 + 0.8, hullMat, 4);
     block(g, xa + 0.4, xb - 0.4, top - 0.65, top - 0.55, -W / 2 - 0.6, W / 2 + 0.6, mats.rail);
     if (i % 2 === 0) {
-      for (const z of [-1, 1]) rod(g, v3((xa + xb) / 2, wy - 0.6, z * (W / 2 + 0.6)), v3((xa + xb) / 2 + 3, wy - 9, z * (W / 2 + 7)), 0.06, mats.cable());
+      // якорные цепи — к дну, но не глубже 9 м и не сквозь рельеф
+      for (const z of [-1, 1]) {
+        const xe = (xa + xb) / 2 + 3;
+        const ze = z * (W / 2 + 7);
+        const ye = Math.max(wy - 9, (ctx.heightAt?.(xe, ze) ?? -1e9) + 0.2);
+        if (ye < wy - 1.5) rod(g, v3((xa + xb) / 2, wy - 0.6, z * (W / 2 + 0.6)), v3(xe, ye, ze), 0.06, mats.cable());
+      }
     }
   }
-  void hull;
   deck(g, mats, x0, x1, top, W);
+  const rampY = (ax) => top + (drop * (ax - (S / 2 - ramp))) / (ramp + 1);
   for (const s of [-1, 1]) {
     const a = v3(s * (S / 2 + 1), D - 0.45, 0);
     const b = v3(s * (S / 2 - ramp), top - 0.45, 0);
@@ -502,13 +522,21 @@ function buildPontoon(ctx) {
     const rb = v3(s * (S / 2 - ramp), top - 0.07, 0);
     member(g, ra, rb, W - 2.2, 0.02, mats.road, 6);
     for (const z of [-1, 1]) member(g, v3(ra.x, D + 1.3, z * (W / 2 - 0.1)), v3(rb.x, top + 1.3, z * (W / 2 - 0.1)), 0.1, 0.1, mats.rail);
+    // стойки под длинным съездом
+    const n = Math.floor(ramp / 12);
+    for (let i = 1; i <= n; i++) {
+      const ax = S / 2 - ramp + (ramp * i) / (n + 1);
+      const yb = Math.max(footing(ctx, s * ax, 0.5, -W * 0.3, W * 0.3), wy - 1) - 1;
+      const yt = rampY(ax) - 0.8;
+      if (yt - yb > 2) pier(g, mats.concrete, mats.concrete, s * ax, yb, yt, W, 0.5);
+    }
   }
   abutments(g, mats, S + 2, D, W, ctx.bankY, 6);
   const surfaceY = (x) => {
     const ax = Math.abs(x);
     if (ax >= S / 2 + 1) return D;
     if (ax <= S / 2 - ramp) return top;
-    return top + ((D - top) * (ax - (S / 2 - ramp))) / (ramp + 1);
+    return rampY(ax);
   };
   return { group: g, mats, spans: 1, surfaceY, spanA: x0, spanB: x1 };
 }

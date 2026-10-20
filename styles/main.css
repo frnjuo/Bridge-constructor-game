@@ -576,3 +576,12 @@ body.demo:has(#scr-build.active) #caption { left: var(--hud-cx, 50%); bottom: 8.
 #titlecard .feat b { display: block; margin-bottom: .45rem; font: 700 1.9rem/1 var(--font-d); color: var(--blue-text); letter-spacing: .04em; }
 /* тест: после верного ответа варианты больше не нажимаются */
 .quiz-opts.done .opt { cursor: default; pointer-events: none; }
+
+/* Настройки: ползунки перетаскиваются; выключенные подсказки */
+.set-row[data-range] { cursor: ew-resize; touch-action: none; }
+.set-row[data-range]:hover .sl { color: var(--blue-text); }
+.set-row .rv { min-width: 3.2rem; text-align: right; }
+body.no-hints .view-hint, body.no-hints .place-hint { display: none; }
+/* Во время расчёта кнопки недоступны — без подсветки при наведении */
+#ui.is-busy [data-act] { pointer-events: none; }
+#ui.is-busy .menu-tab { opacity: .45; }

@@ -36,36 +36,38 @@ const steps = (from, step, to) => {
   return a;
 };
 
-// Параметры макета для каждой локации: X, Z — полуразмеры плиты, nx, nz — сетка рельефа,
+// Параметры макета для каждой локации: X, Z — полуразмеры плиты (Z с запасом: камера конструктора
+// для длинных мостов остаётся над плитой, а не за её срезом), nx, nz — сетка рельефа,
 // base — низ плиты, levels — отметки уступов, flow — линии течения на воде.
 const LOOK = {
   canal: {
-    W: 9, X: 124, Z: 100, nx: 62, nz: 50, base: -10, strata: 2.4,
+    W: 9, X: 124, Z: 140, nx: 62, nz: 70, base: -10, strata: 2.4,
     levels: [-3, 4.2],
     flow: { speed: 1.4, density: 0.16, lane: 1.6 },
   },
   river: {
-    W: 9, X: 186, Z: 150, nx: 96, nz: 78, base: -12, strata: 3.4,
+    W: 9, X: 186, Z: 190, nx: 96, nz: 98, base: -12, strata: 3.4,
     levels: [-3.6, -1.6, 0.5, 3.3, 6.1, 9, 12.55, ...steps(16.5, 4, 60)],
     flow: { speed: 9, density: 0.88, lane: 1.3 },
   },
   gorge: {
-    W: 9, X: 232, Z: 180, nx: 96, nz: 76, base: -14, strata: 6.5,
+    W: 9, X: 232, Z: 300, nx: 96, nz: 126, base: -14, strata: 6.5,
     levels: [-2, 7.5, 16.5, 25.5, 34.5, 43.5, 52.5, 60.5, 66, 69.55, ...steps(78, 9, 140)],
     flow: { speed: 6, density: 0.62, lane: 1.2 },
   },
   strait: {
-    W: 11, X: 430, Z: 330, nx: 96, nz: 80, base: -32, strata: 5,
+    W: 11, X: 430, Z: 510, nx: 96, nz: 124, base: -32, strata: 5,
     levels: [-22, -12, -4, 1.2, 7.5, 14, 21.5, 29.55, ...steps(37, 8, 120)],
     flow: { speed: 2.4, density: 0.16, lane: 5.5 },
   },
   valley: {
-    W: 9, X: 350, Z: 250, nx: 96, nz: 72, base: -10, strata: 4,
+    W: 9, X: 350, Z: 375, nx: 96, nz: 108, base: -10, strata: 4,
+    denseX: 30, // узкий ручей петляет в полосе |x| < 30 м: там сетка гуще, иначе берега идут ступеньками
     levels: [-1.2, 0.4, 4, 8, 12, 16, 20, 23.55, ...steps(27.5, 4, 90)],
     flow: { speed: 2.2, density: 0.3, lane: 0.9 },
   },
   lake: {
-    W: 9, X: 330, Z: 260, nx: 96, nz: 76, base: -20, strata: 4,
+    W: 9, X: 330, Z: 330, nx: 96, nz: 96, base: -20, strata: 4,
     levels: [-14, -8, -3, 0.8, 1.75, 4.5, ...steps(8, 4, 60)],
     flow: { speed: 0.5, density: 0.08, lane: 4.5 },
   },
@@ -125,6 +127,7 @@ function makeBase(kind, S, bankY) {
         const ax = Math.abs(x - m);
         const n = fbm(x * 0.012, z * 0.012, 2);
         if (ax < 6.5) return -0.9;
+        if (ax < 9) return lerp(-0.9, 0.5, sstep(6.5, 9, ax));
         if (ax < half + 6) {
           const t = (ax - 6.5) / (half + 6 - 6.5);
           return 0.5 + (bankY - 0.4) * Math.pow(sstep(0, 1, t), 1.25) + n * 3 * Math.sin(Math.PI * t);
@@ -881,6 +884,7 @@ export function createLocationWorld(loc, renderer) {
   };
   const roadY = (x) => roadTarget(x) + 0.42;
   const xExtra = [half, -half, half + 0.2, -half - 0.2, half + 0.5, -half - 0.5, half + 7, -half - 7];
+  if (look.denseX) for (let x = -look.denseX; x <= look.denseX; x += 1.5) xExtra.push(x);
   const zExtra = [W / 2 + 0.6, -W / 2 - 0.6, Wc, -Wc, Wc + 9, -Wc - 9, Wc + 18, -Wc - 18];
   const F = new Field(axis(X, look.nx, xExtra), axis(Z, look.nz, zExtra), smooth, look.levels);
 
@@ -948,6 +952,8 @@ export function createLocationWorld(loc, renderer) {
     S,
     D,
     W,
+    X,
+    Z,
     waterY,
     bankY,
     exposure: sc.exposure,
@@ -961,7 +967,7 @@ export function createLocationWorld(loc, renderer) {
     groundAt,
     setBridge(type, spans = 1, color) {
       this.clearBridge();
-      bridge = buildBridge(type, { S, D, W, spans, groundAt, waterY, bankY, color });
+      bridge = buildBridge(type, { S, D, W, spans, groundAt, heightAt: world.heightAt, waterY, bankY, color });
       slot.add(bridge.group);
       this.applySpan();
       return bridge;

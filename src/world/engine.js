@@ -12,7 +12,8 @@ export class Engine {
   constructor(canvas, { quality = 'high' } = {}) {
     this.canvas = canvas;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }));
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'high' ? 1.5 : 1));
+    this.quality = quality === 'high' ? 1 : 0;
+    r.setPixelRatio(this.pixelRatio());
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -31,6 +32,12 @@ export class Engine {
     this.controls.addEventListener('start', () => {
       this.userControl = true;
     });
+    // инверсия по вертикали (настройка «Управление»): OrbitControls сам её не поддерживает
+    const rotateUp = this.controls._rotateUp.bind(this.controls);
+    this.controls._rotateUp = (a) => rotateUp(this.invertY ? -a : a);
+    this.invertY = false;
+    this.autoRotate = true;
+    this.shadowSize = 2048;
 
     const size = new THREE.Vector2();
     r.getDrawingBufferSize(size);
@@ -53,6 +60,49 @@ export class Engine {
     this.flying = false;
     this.resize();
     window.addEventListener('resize', () => this.resize());
+  }
+
+  // качество: 0 — среднее, 1 — высокое, 2 — ультра (сверхвыборка)
+  pixelRatio() {
+    const dpr = window.devicePixelRatio || 1;
+    return [Math.min(dpr, 1.5) * 0.75, Math.min(dpr, 1.5), Math.min(dpr * 1.5, 2)][this.quality];
+  }
+
+  // настройки игрока (экран «Настройки» → «Применить»)
+  configure({ quality, samples, shadowSize, autoRotate, rotateButton, panButton, sensitivity, invertY }) {
+    const M = THREE.MOUSE;
+    const c = this.controls;
+    c.mouseButtons = { LEFT: null, MIDDLE: M.DOLLY, RIGHT: null };
+    c.mouseButtons[rotateButton === 'right' ? 'RIGHT' : 'LEFT'] = M.ROTATE;
+    c.mouseButtons[panButton === 'middle' ? 'MIDDLE' : rotateButton === 'right' ? 'LEFT' : 'RIGHT'] = M.PAN;
+    c.rotateSpeed = 0.4 + sensitivity;
+    c.panSpeed = 0.4 + sensitivity;
+    c.zoomSpeed = 0.4 + sensitivity;
+    this.invertY = invertY;
+    this.autoRotate = autoRotate;
+    if (quality !== this.quality) {
+      this.quality = quality;
+      this.renderer.setPixelRatio(this.pixelRatio());
+      this.resize();
+    }
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2])
+      if (rt.samples !== samples) {
+        rt.samples = samples;
+        rt.dispose();
+      }
+    if (shadowSize !== this.shadowSize) {
+      this.shadowSize = shadowSize;
+      this.applyShadows();
+    }
+  }
+
+  applyShadows() {
+    this.world?.scene.traverse((o) => {
+      if (!o.isLight || !o.castShadow || o.shadow.mapSize.x === this.shadowSize) return;
+      o.shadow.mapSize.set(this.shadowSize, this.shadowSize);
+      o.shadow.map?.dispose();
+      o.shadow.map = null;
+    });
   }
 
   resize() {
@@ -91,6 +141,7 @@ export class Engine {
     this.renderPass.scene = world.scene;
     this.renderer.toneMappingExposure = world.exposure ?? 0.6;
     world.applySpan?.();
+    this.applyShadows();
     this.jumpTo(pos || world.cam.pos, target || world.cam.target);
   }
 
@@ -152,6 +203,21 @@ export class Engine {
     if (!on) this.userControl = false;
   }
 
+  // Пределы ручного осмотра от текущего ракурса: приближение/отдаление в 0,3–2,2 раза,
+  // поворот вокруг цели ±arc рад (0 — без ограничения), цель — в пределах radius от исходной
+  setLimits({ pos = this.camera.position, target = this.target, arc = 0, radius = Infinity } = {}) {
+    const c = this.controls;
+    const off = pos.clone().sub(target);
+    const d = off.length();
+    c.minDistance = d * 0.3;
+    c.maxDistance = d * 2.2;
+    const theta = Math.atan2(off.x, off.z);
+    c.minAzimuthAngle = arc ? theta - arc : -Infinity;
+    c.maxAzimuthAngle = arc ? theta + arc : Infinity;
+    c.cursor.copy(target);
+    c.maxTargetRadius = radius;
+  }
+
   step(dt, t, render = true) {
     bridgeUniforms.uTime.value = t;
     if (Math.abs(this.shiftTarget - this.shift) > 0.3 || Math.abs(this.shiftYTarget - this.shiftY) > 0.3) {
@@ -161,7 +227,7 @@ export class Engine {
       this.applyShift();
     }
     if (this.world) this.world.update(dt, t);
-    if (this.sway && !this.flying && !this.userControl) {
+    if (this.sway && this.autoRotate && !this.flying && !this.userControl) {
       const s = this.sway;
       if (!s.base) {
         s.base = this.camera.position.clone().sub(this.target);
@@ -172,7 +238,7 @@ export class Engine {
       this.camera.position.copy(this.target).add(off);
       this.camera.lookAt(this.target);
     }
-    if (this.orbitSpeed && !this.flying && !this.userControl) {
+    if (this.orbitSpeed && this.autoRotate && !this.flying && !this.userControl) {
       const off = this.camera.position.clone().sub(this.target);
       off.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.orbitSpeed * dt);
       this.camera.position.copy(this.target).add(off);
@@ -181,6 +247,12 @@ export class Engine {
     if (this.controls.enabled && !this.flying) {
       this.controls.update();
       this.target.copy(this.controls.target);
+      // камера не опускается под рельеф макета
+      const h = this.world?.heightAt?.(this.camera.position.x, this.camera.position.z);
+      if (h !== undefined && this.camera.position.y < h + 4) {
+        this.camera.position.y = h + 4;
+        this.camera.lookAt(this.target);
+      }
     }
     if (render) this.composer.render(dt);
   }

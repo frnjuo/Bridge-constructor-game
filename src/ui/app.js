@@ -13,6 +13,7 @@ import { animate, ease, clock } from '../core/clock.js';
 import { bridgeUniforms } from '../world/materials.js';
 import { createLocationWorld } from '../world/locationScene.js';
 import { createShowroom } from '../world/showroom.js';
+import { sound, setSoundPrefs } from './sound.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -44,7 +45,8 @@ export const MENU_CAM = { pos: new THREE.Vector3(-70, 84, 300), target: new THRE
 const CALC_STEPS = ['Сбор нагрузок', 'Статический расчёт', 'Проверка прочности', 'Прогиб и жёсткость', 'Ветер и сейсмика', 'Основания и опоры'];
 const STAGES = ['Локация', 'Тип моста', 'Нагрузка', 'Расчёт'];
 
-// Настройки (оформление как в референсе: категории карточками и строки параметров)
+// Настройки (оформление как в референсе: категории карточками и строки параметров).
+// Значения строк — в PREFS_DEFAULT; правки копятся в черновике и вступают в силу по «Применить».
 const SETTINGS = [
   {
     id: 'control',
@@ -52,11 +54,11 @@ const SETTINGS = [
     icon: 'set-control',
     desc: 'Камера, мышь и чувствительность',
     rows: [
-      { k: 'Вращение камеры', type: 'select', opts: ['Левая кнопка', 'Правая кнопка'], v: 0 },
-      { k: 'Сдвиг камеры', type: 'select', opts: ['Правая кнопка', 'Средняя кнопка'], v: 0 },
+      { id: 'rotBtn', k: 'Вращение камеры', type: 'select', opts: ['Левая кнопка', 'Правая кнопка'] },
+      { id: 'panBtn', k: 'Сдвиг камеры', type: 'select', opts: (p) => [p.rotBtn ? 'Левая кнопка' : 'Правая кнопка', 'Средняя кнопка'] },
       { k: 'Масштаб', type: 'text', v: 'Колесо мыши' },
-      { k: 'Чувствительность', type: 'range', v: 0.6 },
-      { k: 'Инверсия по вертикали', type: 'check', v: false },
+      { id: 'sens', k: 'Чувствительность', type: 'range' },
+      { id: 'invertY', k: 'Инверсия по вертикали', type: 'check' },
     ],
     info: ['Вращение камеры', 'Зажмите кнопку мыши и ведите курсор, чтобы осмотреть местность и мост со всех сторон.', 'Колесо мыши приближает камеру к конструкции.'],
   },
@@ -66,40 +68,42 @@ const SETTINGS = [
     icon: 'set-graphics',
     desc: 'Качество, сглаживание и тени',
     rows: [
-      { k: 'Качество графики', type: 'select', opts: ['Среднее', 'Высокое', 'Ультра'], v: 1 },
-      { k: 'Сглаживание', type: 'select', opts: ['Выкл', 'FXAA', 'SMAA'], v: 2 },
-      { k: 'Тени', type: 'select', opts: ['Низкие', 'Средние', 'Высокие'], v: 2 },
-      { k: 'Автовращение камеры', type: 'check', v: true },
-      { k: 'Подсказки при выборе', type: 'check', v: true },
+      { id: 'quality', k: 'Качество графики', type: 'select', opts: ['Среднее', 'Высокое', 'Ультра'] },
+      { id: 'aa', k: 'Сглаживание', type: 'select', opts: ['Выкл', 'MSAA 2×', 'MSAA 4×'] },
+      { id: 'shadows', k: 'Тени', type: 'select', opts: ['Низкие', 'Средние', 'Высокие'] },
+      { id: 'autoRotate', k: 'Автовращение камеры', type: 'check' },
+      { id: 'hints', k: 'Подсказки при выборе', type: 'check' },
     ],
-    info: ['Качество графики', 'Среднее — для ноутбуков и слабых видеокарт.', 'Высокое — мягкие тени и сглаживание.', 'Ультра — максимальная детализация моделей мостов.'],
+    info: ['Качество графики', 'Среднее — для ноутбуков и слабых видеокарт.', 'Высокое — чёткая картинка без лишней нагрузки.', 'Ультра — рендер в повышенном разрешении, самые гладкие края моделей.'],
   },
   {
     id: 'audio',
     name: 'Звук',
     icon: 'set-sound',
-    desc: 'Громкость музыки и эффектов',
+    desc: 'Громкость и сигналы',
     rows: [
-      { k: 'Общая громкость', type: 'range', v: 0.7 },
-      { k: 'Музыка', type: 'range', v: 0.5 },
-      { k: 'Звуки интерфейса', type: 'check', v: true },
-      { k: 'Звук транспорта', type: 'check', v: true },
+      { id: 'volume', k: 'Общая громкость', type: 'range' },
+      { id: 'uiSound', k: 'Звуки интерфейса', type: 'check' },
+      { id: 'calcSound', k: 'Сигналы расчёта', type: 'check' },
     ],
-    info: ['Общая громкость', 'Регулирует все звуки игры: музыку, щелчки интерфейса и шум транспорта на мосту.'],
+    info: ['Общая громкость', 'Регулирует все звуки игры: щелчки кнопок и сигналы результата расчёта — короткий аккорд при успехе и низкий гудок при отказе моста.'],
   },
   {
     id: 'about',
     name: 'Об игре',
     icon: 'set-about',
-    desc: 'Режим, язык и версия',
+    desc: 'Аудитория, язык и версия',
     rows: [
-      { k: 'Режим', type: 'select', opts: ['Ученик', 'Учитель'], v: 0 },
+      { k: 'Аудитория', type: 'text', v: '7–11 классы, вузы' },
       { k: 'Язык', type: 'text', v: 'Русский' },
       { k: 'Версия', type: 'text', v: 'Прототип 2.0' },
     ],
     info: ['Мостострой', 'Электронный образовательный ресурс для учащихся 7–11 классов и студентов строительных специальностей.', 'Расчёт — упрощённая учебная модель.'],
   },
 ];
+const PREFS_KEY = 'mostostroy-settings-v2';
+const PREFS_DEFAULT = { rotBtn: 0, panBtn: 0, sens: 0.6, invertY: false, quality: 1, aa: 2, shadows: 2, autoRotate: true, hints: true, volume: 0.7, uiSound: true, calcSound: true };
+const rowOpts = (r, p) => (typeof r.opts === 'function' ? r.opts(p) : r.opts);
 
 const GLOSSARY = [
   ['Пролёт', 'расстояние между соседними опорами моста.'],
@@ -140,6 +144,8 @@ export function createApp(engine, { demo = false } = {}) {
     progress: demo ? { canal: 3, river: 2 } : loadProgress(),
     backTo: 'menu',
     setCat: 'graphics',
+    prefs: demo ? { ...PREFS_DEFAULT } : loadPrefs(),
+    draft: null, // копия настроек, пока открыт экран «Настройки»
   };
 
   const worlds = new Map();
@@ -159,6 +165,28 @@ export function createApp(engine, { demo = false } = {}) {
     } catch {
       return {};
     }
+  }
+  function loadPrefs() {
+    try {
+      return { ...PREFS_DEFAULT, ...JSON.parse(localStorage.getItem(PREFS_KEY)) };
+    } catch {
+      return { ...PREFS_DEFAULT };
+    }
+  }
+  function applyPrefs() {
+    const p = state.prefs;
+    engine.configure({
+      quality: p.quality,
+      samples: [0, 2, 4][p.aa],
+      shadowSize: [512, 1024, 2048][p.shadows],
+      autoRotate: p.autoRotate,
+      rotateButton: p.rotBtn ? 'right' : 'left',
+      panButton: p.panBtn ? 'middle' : 'other',
+      sensitivity: p.sens,
+      invertY: p.invertY,
+    });
+    setSoundPrefs({ volume: demo ? 0 : p.volume, ui: p.uiSound, calc: p.calcSound });
+    document.body.classList.toggle('no-hints', !p.hints);
   }
   function saveProgress() {
     if (demo) return;
@@ -259,6 +287,7 @@ export function createApp(engine, { demo = false } = {}) {
     const el = e.target.closest('[data-act]');
     if (!el || busy || transitioning) return;
     const d = el.dataset;
+    sound('click');
     switch (d.act) {
       case 'go':
         go(d.to);
@@ -315,13 +344,22 @@ export function createApp(engine, { demo = false } = {}) {
         nextLocation();
         break;
       case 'settings':
-        renderSettings();
-        $('#settings').classList.add('show');
+        openSettings();
         break;
       case 'settings-close':
+        state.draft = null; // изменения без «Применить» отменяются
         $('#settings').classList.remove('show');
         break;
       case 'settings-apply':
+        state.prefs = { ...state.draft };
+        state.draft = null;
+        applyPrefs();
+        if (!demo)
+          try {
+            localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
+          } catch {
+            /* хранилище недоступно */
+          }
         $('#settings').classList.remove('show');
         toast('Настройки применены', 'check');
         break;
@@ -332,12 +370,38 @@ export function createApp(engine, { demo = false } = {}) {
       case 'set-cycle':
       case 'set-check': {
         const row = SETTINGS.find((c) => c.id === state.setCat).rows[+d.i];
-        if (row.type === 'check') row.v = !row.v;
-        else row.v = (row.v + 1) % row.opts.length;
+        const p = state.draft;
+        if (row.type === 'check') p[row.id] = !p[row.id];
+        else p[row.id] = (p[row.id] + 1) % rowOpts(row, p).length;
         renderSettings();
         break;
       }
     }
+  });
+
+  // ползунки настроек: щелчок или перетаскивание по строке задаёт значение
+  $('#set-rows').addEventListener('pointerdown', (e) => {
+    const row = e.target.closest('.set-row[data-range]');
+    if (!row) return;
+    const bar = $('.range', row);
+    const set = (x) => {
+      const r = bar.getBoundingClientRect();
+      const v = Math.round(clamp((x - r.left) / r.width, 0, 1) * 20) / 20;
+      state.draft[row.dataset.range] = v;
+      $('i', bar).style.width = $('b', bar).style.left = `${v * 100}%`;
+      $('.rv', row).textContent = `${Math.round(v * 100)}%`;
+    };
+    set(e.clientX);
+    row.setPointerCapture(e.pointerId);
+    const move = (ev) => set(ev.clientX);
+    const up = () => {
+      row.removeEventListener('pointermove', move);
+      row.removeEventListener('pointerup', up);
+      row.removeEventListener('pointercancel', up);
+    };
+    row.addEventListener('pointermove', move);
+    row.addEventListener('pointerup', up);
+    row.addEventListener('pointercancel', up);
   });
 
   // ────────────────────────────── вспомогательное
@@ -398,6 +462,13 @@ export function createApp(engine, { demo = false } = {}) {
     const kx = (frameHalf * 0.9) / (W / 2);
     const cy = H * 0.05;
     const kTop = (H / 2 - cy - 10.5 * r) / (H / 2);
+    // ниже верхнего края карточек «ЭТАП» и «РИСКИ» мост должен помещаться между ними —
+    // иначе карточки закрывают опоры и пяты арок
+    const cx = (L + R) / 2;
+    const st = $('#stepper');
+    const kCard = (H / 2 - cy - st.offsetTop) / (H / 2);
+    const xl = (st.offsetLeft + st.offsetWidth + 0.8 * r - cx) / (W / 2);
+    const xr = ($('#risk').offsetLeft - 0.8 * r - cx) / (W / 2);
     const box = new THREE.Box3().setFromObject(b.group);
     const pts = [];
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
@@ -419,6 +490,7 @@ export function createApp(engine, { demo = false } = {}) {
       for (const p of pts) {
         const v = p.clone().project(cam);
         if (v.z > 1 || Math.abs(v.x) > kx || v.y > kTop) return false;
+        if (v.y < kCard && (v.x < xl || v.x > xr)) return false;
       }
       return true;
     };
@@ -658,6 +730,13 @@ export function createApp(engine, { demo = false } = {}) {
     engine.setOrbit(kind === 'library' ? 0.07 : kind === 'locations' ? 0.025 : 0);
     engine.setSway(kind === 'menu' ? 0.14 : 0, 46);
     engine.setInteractive(kind !== 'menu' && !demo);
+    viewLimits(w, cam, kind === 'build');
+  }
+
+  // пределы ручного осмотра: в конструкторе — с фасада макета (±70°); цель — не дальше краёв плиты
+  function viewLimits(w, cam, facade = true) {
+    const radius = w.X ? Math.min(w.X, w.Z) * 0.45 : 40;
+    engine.setLimits({ pos: cam.pos, target: cam.target, arc: facade ? 1.22 : 0, radius });
   }
 
   function refreshHeader() {
@@ -780,7 +859,9 @@ export function createApp(engine, { demo = false } = {}) {
     const room = getRoom();
     const b = bridgeById(id);
     const built = room.setBridge(id, b.color);
-    engine.flyTo(room.cam.pos.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3(0, room.D * 0.75, 0), 1.2);
+    const cam = { pos: room.cam.pos.clone(), target: new THREE.Vector3(0, room.D * 0.75, 0) };
+    engine.flyTo(cam.pos, cam.target, 1.2);
+    viewLimits(room, cam, false);
     await reveal(built, 1.3);
   }
 
@@ -854,30 +935,39 @@ export function createApp(engine, { demo = false } = {}) {
   }
 
   // ────────────────────────────── настройки
+  function openSettings() {
+    state.draft = { ...state.prefs };
+    renderSettings();
+    $('#settings').classList.add('show');
+  }
+
   function renderSettings() {
     const cat = SETTINGS.find((c) => c.id === state.setCat);
+    const p = state.draft || state.prefs;
     $('#set-crumb').textContent = cat.name;
     $('#set-cats').innerHTML = SETTINGS.map(
       (c) => `<div class="set-cat ${c.id === cat.id ? 'active' : ''}" data-act="set-cat" data-id="${c.id}"><div class="cat-ic">${icon(c.icon)}</div><div class="cat-t">${c.name}</div><p class="caps">${c.desc}</p></div>`
     ).join('');
     $('#set-rows').innerHTML = cat.rows
       .map((r, i) => {
+        const val = r.id ? p[r.id] : r.v;
         let v;
-        let act = '';
+        let attr = '';
         if (r.type === 'select') {
-          v = `<span>${r.opts[r.v]}</span><span class="caret"></span>`;
-          act = 'set-cycle';
+          v = `<span>${rowOpts(r, p)[val]}</span><span class="caret"></span>`;
+          attr = `data-act="set-cycle" data-i="${i}"`;
         } else if (r.type === 'range') {
-          v = `<span class="range"><i style="width:${r.v * 100}%"></i><b style="left:${r.v * 100}%"></b></span><span>${Math.round(r.v * 100)}%</span>`;
+          v = `<span class="range"><i style="width:${val * 100}%"></i><b style="left:${val * 100}%"></b></span><span class="rv">${Math.round(val * 100)}%</span>`;
+          attr = `data-range="${r.id}"`;
         } else if (r.type === 'check') {
-          v = `<span>${r.v ? 'Вкл' : 'Выкл'}</span><span class="box ${r.v ? 'on' : ''}">${icon('check')}</span>`;
-          act = 'set-check';
-        } else v = `<span>${r.v}</span>`;
-        return `<div class="set-row" ${act ? `data-act="${act}" data-i="${i}"` : ''}><div class="sl">${r.k}</div><div class="sv">${v}</div></div>`;
+          v = `<span>${val ? 'Вкл' : 'Выкл'}</span><span class="box ${val ? 'on' : ''}">${icon('check')}</span>`;
+          attr = `data-act="set-check" data-i="${i}"`;
+        } else v = `<span>${val}</span>`;
+        return `<div class="set-row" ${attr}><div class="sl">${r.k}</div><div class="sv">${v}</div></div>`;
       })
       .join('');
     const [title, ...paras] = cat.info;
-    $('#set-info').innerHTML = `<div class="kicker">Про эту настройку</div><h3>${title}</h3>${paras.map((p) => `<p class="caps">${p}</p>`).join('')}`;
+    $('#set-info').innerHTML = `<div class="kicker">Про эту настройку</div><h3>${title}</h3>${paras.map((t) => `<p class="caps">${t}</p>`).join('')}`;
   }
 
   // ────────────────────────────── конструктор
@@ -1053,6 +1143,7 @@ export function createApp(engine, { demo = false } = {}) {
     w.setSurface(state.loadId === 'rail' ? 'rail' : 'road');
     const cam = buildCam();
     engine.flyTo(cam.pos, cam.target, 1.4);
+    viewLimits(w, cam);
     await reveal(built, 1.6);
   }
 
@@ -1076,6 +1167,7 @@ export function createApp(engine, { demo = false } = {}) {
   async function runCalc() {
     if (!state.bridgeId || busy) return;
     busy = true;
+    ui.classList.add('is-busy');
     const loc = locationById(state.locId);
     const br = bridgeById(state.bridgeId);
     const load = loadById(state.loadId);
@@ -1123,6 +1215,7 @@ export function createApp(engine, { demo = false } = {}) {
     const camPos = cam.pos;
     engine.setOrbit(0);
     engine.flyTo(camPos, cam.target, 2.4);
+    viewLimits(engine.world, cam);
 
     const ext = bridgeExtent(b);
     for (let pass = 0; pass < 2; pass++) {
@@ -1158,6 +1251,7 @@ export function createApp(engine, { demo = false } = {}) {
 
     state.phase = 'result';
     renderStepper();
+    sound(res.status);
     if (res.status === 'fail') {
       fx.mode = 'fail';
       fx.t0 = clock.now;
@@ -1183,6 +1277,7 @@ export function createApp(engine, { demo = false } = {}) {
     $('#risk').classList.remove('hidden');
     updateShift();
     busy = false;
+    ui.classList.remove('is-busy');
   }
 
   // Что можно сделать: подсказки по не пройденным проверкам
@@ -1277,6 +1372,7 @@ export function createApp(engine, { demo = false } = {}) {
     renderBuild();
     const cam = buildCam();
     engine.flyTo(cam.pos, cam.target, 1.6);
+    viewLimits(engine.world, cam);
     updateShift();
   }
 
@@ -1323,6 +1419,7 @@ export function createApp(engine, { demo = false } = {}) {
   }
 
   window.addEventListener('resize', () => updateShift());
+  applyPrefs();
   renderSettings();
 
   return {
@@ -1346,5 +1443,6 @@ export function createApp(engine, { demo = false } = {}) {
     fadeTo,
     resetFx,
     isBusy: () => busy,
+    openSettings,
   };
 }

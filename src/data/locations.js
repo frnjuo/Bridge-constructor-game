@@ -39,7 +39,7 @@ export const LOCATIONS = [
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
       cam: { pos: [20, 18, 68], target: [0, 4.5, 0] },
-      view: { pos: [150, 112, 200], target: [0, 0, 0] },
+      view: { pos: [180, 134, 240], target: [0, 0, 0] },
     },
   },
   {
@@ -72,7 +72,7 @@ export const LOCATIONS = [
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
       cam: { pos: [48, 34, 92], target: [0, 6, 0] },
-      view: { pos: [200, 150, 250], target: [0, 2, 0] },
+      view: { pos: [232, 174, 290], target: [0, 2, 0] },
     },
   },
   {
@@ -105,7 +105,7 @@ export const LOCATIONS = [
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
       cam: { pos: [42, 62, 162], target: [0, 56, 0] },
-      view: { pos: [60, 250, 390], target: [0, 30, -10] },
+      view: { pos: [79, 318, 514], target: [0, 30, -10] },
     },
   },
   {
@@ -138,7 +138,7 @@ export const LOCATIONS = [
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
       cam: { pos: [150, 62, 230], target: [0, 28, 0] },
-      view: { pos: [420, 290, 500], target: [0, 0, 0] },
+      view: { pos: [571, 394, 680], target: [0, 0, 0] },
     },
   },
   {
@@ -171,7 +171,7 @@ export const LOCATIONS = [
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
       cam: { pos: [100, 52, 150], target: [0, 19, 0] },
-      view: { pos: [400, 270, 470], target: [0, 10, 0] },
+      view: { pos: [508, 340, 597], target: [0, 10, 0] },
     },
   },
   {
@@ -204,7 +204,7 @@ export const LOCATIONS = [
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
       cam: { pos: [44, 52, 130], target: [0, 1, 0] },
-      view: { pos: [330, 220, 400], target: [0, 0, 0] },
+      view: { pos: [388, 259, 470], target: [0, 0, 0] },
     },
   },
 ];
