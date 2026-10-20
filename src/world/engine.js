@@ -46,6 +46,9 @@ export class Engine {
     this.orbitSpeed = 0;
     this.shift = 0;
     this.shiftTarget = 0;
+    this.shiftY = 0;
+    this.shiftYTarget = 0;
+    this.sway = null;
     this.userControl = false;
     this.flying = false;
     this.resize();
@@ -64,14 +67,23 @@ export class Engine {
   applyShift() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
-    if (Math.abs(this.shift) < 0.5) this.camera.clearViewOffset();
-    else this.camera.setViewOffset(w, h, -this.shift, 0, w, h);
+    if (Math.abs(this.shift) < 0.5 && Math.abs(this.shiftY) < 0.5) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w, h, -this.shift, this.shiftY, w, h);
     this.camera.updateProjectionMatrix();
   }
 
-  // Сместить центр кадра по горизонтали (пикс.), чтобы объект не прятался за панелями
-  setShift(px) {
+  // Сместить центр кадра (пикс.): по горизонтали — в свободное место между панелями,
+  // по вертикали (py > 0 — вверх) — чтобы мост не уходил под нижние панели HUD
+  setShift(px, py = 0) {
     this.shiftTarget = px;
+    this.shiftYTarget = py;
+  }
+
+  // мгновенно применить целевой сдвиг (при смене сцены за затемнением)
+  snapShift() {
+    this.shift = this.shiftTarget;
+    this.shiftY = this.shiftYTarget;
+    this.applyShift();
   }
 
   setWorld(world, { pos, target } = {}) {
@@ -88,6 +100,7 @@ export class Engine {
     this.controls.target.copy(target);
     this.camera.lookAt(target);
     this.userControl = false;
+    if (this.sway) this.sway.base = null;
   }
 
   flyTo(pos, target, duration = 2, easing = ease.inOut) {
@@ -103,6 +116,7 @@ export class Engine {
     if (dTheta < -Math.PI) dTheta += Math.PI * 2;
     this.flying = true;
     this.userControl = false;
+    if (this.sway) this.sway.base = null;
     return animate(
       duration,
       (k) => {
@@ -123,6 +137,14 @@ export class Engine {
 
   setOrbit(speed) {
     this.orbitSpeed = speed;
+    if (speed) this.sway = null;
+  }
+
+  // Медленное покачивание камеры вокруг цели (±amp рад, период period с) вместо полного облёта:
+  // композиция кадра (например, мост в нижней трети под меню) сохраняется
+  setSway(amp, period = 40) {
+    this.sway = amp ? { amp, period, t: 0, base: null } : null;
+    if (amp) this.orbitSpeed = 0;
   }
 
   setInteractive(on) {
@@ -132,11 +154,24 @@ export class Engine {
 
   step(dt, t, render = true) {
     bridgeUniforms.uTime.value = t;
-    if (Math.abs(this.shiftTarget - this.shift) > 0.3) {
-      this.shift += (this.shiftTarget - this.shift) * Math.min(1, dt * 6);
+    if (Math.abs(this.shiftTarget - this.shift) > 0.3 || Math.abs(this.shiftYTarget - this.shiftY) > 0.3) {
+      const k = Math.min(1, dt * 6);
+      this.shift += (this.shiftTarget - this.shift) * k;
+      this.shiftY += (this.shiftYTarget - this.shiftY) * k;
       this.applyShift();
     }
     if (this.world) this.world.update(dt, t);
+    if (this.sway && !this.flying && !this.userControl) {
+      const s = this.sway;
+      if (!s.base) {
+        s.base = this.camera.position.clone().sub(this.target);
+        s.t = 0;
+      }
+      s.t += dt;
+      const off = s.base.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s.amp * Math.sin((2 * Math.PI * s.t) / s.period));
+      this.camera.position.copy(this.target).add(off);
+      this.camera.lookAt(this.target);
+    }
     if (this.orbitSpeed && !this.flying && !this.userControl) {
       const off = this.camera.position.clone().sub(this.target);
       off.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.orbitSpeed * dt);

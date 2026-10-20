@@ -692,7 +692,31 @@ function approachRoads(scene, F, roadY, S, W, X) {
   const segs = Math.max(8, Math.round(len / 2.5));
   const lanes = [];
   const body = [];
+  const bodyCol = [];
   const zb = W / 2 + 0.6;
+  const cTop = new THREE.Color(0x232934);
+  const cSlope = new THREE.Color(COL.rock).multiplyScalar(0.92);
+  // треугольник с цветом; порядок вершин — по внешней нормали n (видимая сторона)
+  const tri = (a, b, c, n, col) => {
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const v = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0 ? [a, c, b] : [a, b, c];
+    for (const p of v) {
+      body.push(p[0], p[1], p[2]);
+      bodyCol.push(col.r, col.g, col.b);
+    }
+  };
+  const quad = (a, b, c, d, n, col) => {
+    tri(a, b, c, n, col);
+    tri(a, c, d, n, col);
+  };
+  // подошва откоса: насыпь опускается к рельефу с заложением ≈ 1:1, не дальше 10 м от бровки
+  const foot = (x, y, t) => {
+    const h = y - F.at(x, t * (zb + 1.5));
+    const zf = t * (zb + clamp(h * 1.05, 0.8, 10));
+    return [x, Math.min(y - 0.4, F.at(x, zf) - 0.3), zf];
+  };
   for (const s of [-1, 1]) {
     const x0 = s * (S / 2 + 0.5);
     const g = new THREE.PlaneGeometry(len, W - 2.2, segs, 1);
@@ -709,30 +733,32 @@ function approachRoads(scene, F, roadY, S, W, X) {
     }
     g.computeVertexNormals();
     lanes.push(g);
-    // насыпь: верх шириной W+1.2 и откосы до рельефа
+    // насыпь: верх шириной W+1.2 и откосы до рельефа в цвете уступов макета —
+    // там, где дорога идёт над нижней террасой, она читается как земляная насыпь, а не как ещё один мост
     for (let k = 0; k < segs; k++) {
       const xa = x0 + (s * len * k) / segs;
       const xb = x0 + (s * len * (k + 1)) / segs;
       const ya = roadY(xa) - 0.12;
       const yb = roadY(xb) - 0.12;
-      const [l, r] = s > 0 ? [xa, xb] : [xb, xa];
-      const [yl, yr] = s > 0 ? [ya, yb] : [yb, ya];
-      body.push(l, yl, zb, r, yr, zb, r, yr, -zb, l, yl, zb, r, yr, -zb, l, yl, -zb);
-      for (const z of [zb, -zb]) {
-        const bl = Math.min(yl - 1.2, F.at(l, z) - 0.6);
-        const br = Math.min(yr - 1.2, F.at(r, z) - 0.6);
-        if (z > 0) body.push(l, yl, z, l, bl, z, r, br, z, l, yl, z, r, br, z, r, yr, z);
-        else body.push(l, yl, z, r, br, z, l, bl, z, l, yl, z, r, yr, z, r, br, z);
+      quad([xa, ya, zb], [xb, yb, zb], [xb, yb, -zb], [xa, ya, -zb], [0, 1, 0], cTop);
+      for (const t of [1, -1]) {
+        quad([xa, ya, t * zb], [xb, yb, t * zb], foot(xb, yb, t), foot(xa, ya, t), [0, 0.6, t], cSlope);
       }
     }
+    // торец насыпи у моста (его закрывает устой) — чтобы снизу не было видно пустоты
+    const yt = roadY(x0) - 0.12;
+    const fa = foot(x0, yt, 1);
+    const fb = foot(x0, yt, -1);
+    quad([x0, yt, zb], [x0, yt, -zb], fb, fa, [-s, 0, 0], cSlope);
   }
   const lane = new THREE.Mesh(mergeGeometries(lanes), laneMat);
   lane.receiveShadow = true;
   scene.add(lane);
   const bg = new THREE.BufferGeometry();
   bg.setAttribute('position', new THREE.Float32BufferAttribute(body, 3));
+  bg.setAttribute('color', new THREE.Float32BufferAttribute(bodyCol, 3));
   bg.computeVertexNormals();
-  const emb = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: COL.road, roughness: 0.95, flatShading: true }));
+  const emb = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02, flatShading: true }));
   emb.receiveShadow = emb.castShadow = true;
   scene.add(emb);
   return {
@@ -742,6 +768,40 @@ function approachRoads(scene, F, roadY, S, W, X) {
       laneMat.needsUpdate = true;
     },
   };
+}
+
+// Студийный «горизонт»: купол с тёмно-синим свечением у линии горизонта, переходящим в фон #07090D
+// кверху. Цвет у горизонта совпадает с цветом тумана — дальний пол сетки плавно уходит в свечение.
+export const SKY = { top: 0x07090d, horizon: 0x111d33 };
+export function studioSky({ top = SKY.top, horizon = SKY.horizon } = {}) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { cTop: { value: new THREE.Color(top) }, cHor: { value: new THREE.Color(horizon) } },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vDir = wp.xyz - cameraPosition;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position.z = gl_Position.w; // всегда на дальней плоскости
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 cTop;
+      uniform vec3 cHor;
+      varying vec3 vDir;
+      void main() {
+        float y = normalize(vDir).y;
+        float k = 1.0 - smoothstep(-0.02, 0.42, y);
+        gl_FragColor = vec4(mix(cTop, cHor, k * k), 1.0);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 16), mat);
+  sky.frustumCulled = false;
+  sky.renderOrder = -10;
+  return sky;
 }
 
 // Студийное окружение (как в библиотеке мостов) — одно на рендерер
@@ -771,7 +831,8 @@ export function createLocationWorld(loc, renderer) {
   // студия: тёмный фон, туман, сетка-пол
   const Rd = Math.hypot(X, Z);
   scene.background = new THREE.Color(COL.bg);
-  scene.fog = new THREE.Fog(COL.bg, Rd * (sc.fogNear ?? 1.5), Rd * (sc.fogFar ?? 4.2));
+  scene.add(studioSky());
+  scene.fog = new THREE.Fog(SKY.horizon, Rd * (sc.fogNear ?? 1.5), Rd * (sc.fogFar ?? 4.2));
   scene.environment = studioEnv(renderer);
   scene.environmentIntensity = 0.25;
 

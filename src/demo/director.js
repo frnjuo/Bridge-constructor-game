@@ -2,6 +2,11 @@
 // подписи поясняют возможности ресурса. Работает в реальном времени (?demo) и покадрово (?demo&capture).
 import * as THREE from 'three';
 import { wait, animate, ease, clock } from '../core/clock.js';
+import { MENU_CAM } from '../ui/app.js';
+
+// Ракурсы заставки и финала: мост в нижней части кадра, над ним — название (как на титульных слайдах референса)
+const INTRO_CAM = { pos: new THREE.Vector3(-150, 52, 196), target: new THREE.Vector3(-10, 112, 0) };
+const OUTRO_CAM = { pos: new THREE.Vector3(70, 92, 330), target: new THREE.Vector3(0, 128, 0) };
 
 const $ = (s) => document.querySelector(s);
 
@@ -10,12 +15,19 @@ const CURSOR_SVG = `<svg viewBox="0 0 32 32" width="100%" height="100%"><path d=
 // всё кликабельное в интерфейсе помечено data-act — курсор подсвечивает его так же, как :hover
 const HOVERABLE = '[data-act]';
 
+// Оформление титульного кадра в духе слайдов референса: тонкие линии рамки с изломом 45°,
+// мелкие подписи по углам и номер в скошенной плашке справа внизу
+const SLIDE_FRAME = `<svg class="tc-frame" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M880 0 L908 32 H1920"/><path d="M700 0 L1060 360"/><path d="M1920 300 H1600 L1550 350 V560 L1600 610 H1920"/><path d="M1814 1080 V1040 L1856 998 H1920"/>
+</svg><div class="tc-corner tl">Прототип 2.0</div><div class="tc-corner bl">2026</div><div class="tc-corner br" id="tc-num">00</div>`;
+
 export function runDemo(app, engine, { capture = false } = {}) {
   const state = { done: false, events: [] };
   const mark = (type) => state.events.push({ t: +clock.now.toFixed(3), type });
   document.body.insertAdjacentHTML(
     'beforeend',
-    `<div id="cursor">${CURSOR_SVG}</div><div id="caption"><div class="cap"><span class="num"></span><span class="txt"></span></div></div><div id="titlecard"><div class="shade"></div><div class="tc"></div></div>`
+    `<div id="cursor">${CURSOR_SVG}</div><div id="caption"><div class="cap"><span class="num"></span><span class="txt"></span></div></div>` +
+      `<div id="titlecard"><div class="shade"></div>${SLIDE_FRAME}<div class="tc"></div></div>`
   );
   document.body.classList.add('demo');
   const cur = $('#cursor');
@@ -97,9 +109,10 @@ export function runDemo(app, engine, { capture = false } = {}) {
     c.classList.add('show');
   }
   const hideCaption = () => $('#caption').classList.remove('show');
-  async function titleCard(html, dur) {
+  async function titleCard(html, dur, num = '00') {
     const tc = $('#titlecard');
     tc.querySelector('.tc').innerHTML = html;
+    $('#tc-num').textContent = num;
     tc.classList.add('show');
     mark('title');
     if (dur) {
@@ -120,17 +133,18 @@ export function runDemo(app, engine, { capture = false } = {}) {
   const setUi = (o) => (uiEl.style.opacity = String(o));
 
   const TITLE = (kicker, sub, extra = '') =>
-    `<div class="tc-kicker">${kicker}</div><h1 class="wordmark">Мостострой</h1><div class="tc-line"></div><div class="tc-sub">${sub}</div>${extra}`;
+    `<div class="tc-kicker">${kicker}</div><h1 class="wordmark">Мостострой</h1><div class="tc-sub">${sub}</div>${extra}`;
 
   async function script() {
     // ── 0. Заставка
     setUi(0);
     app.go('menu');
     await wait(0.2);
-    engine.jumpTo(new THREE.Vector3(-70, 20, 62), new THREE.Vector3(40, 46, 0));
-    engine.setOrbit(0.045);
+    engine.jumpTo(INTRO_CAM.pos, INTRO_CAM.target);
+    engine.setOrbit(0.03);
     await titleCard(TITLE('Электронный образовательный ресурс', '3D-симулятор инженера-мостостроителя'), 4.6);
-    engine.flyTo(new THREE.Vector3(-118, 22, 132), new THREE.Vector3(38, 40, 0), 2.2);
+    engine.flyTo(MENU_CAM.pos, MENU_CAM.target, 2.2);
+    engine.setSway(0.14, 46);
     await wait(0.5);
     await animate(0.8, (k) => setUi(k));
 
@@ -222,7 +236,8 @@ export function runDemo(app, engine, { capture = false } = {}) {
     await wait(3.0);
     await click('#btn-stress');
     caption('Карта напряжений в элементах моста', '07');
-    engine.setOrbit(0.06);
+    // медленный облёт к фасаду арки (в сторону ущелья, а не в борт — иначе камеру закрывает рельеф)
+    engine.setOrbit(-0.035);
     await wait(3.6);
     await hide();
     hideCaption();
@@ -231,8 +246,8 @@ export function runDemo(app, engine, { capture = false } = {}) {
     await animate(0.8, (k) => setUi(1 - k));
     app.go('menu');
     await wait(1.0);
-    engine.setOrbit(0.05);
-    engine.flyTo(new THREE.Vector3(-96, 26, 118), new THREE.Vector3(30, 44, 0), 6, ease.out);
+    engine.setOrbit(0.025);
+    engine.flyTo(OUTRO_CAM.pos, OUTRO_CAM.target, 6, ease.out);
     await titleCard(
       TITLE(
         'Учись проектировать мосты',
@@ -243,7 +258,9 @@ export function runDemo(app, engine, { capture = false } = {}) {
            <span class="feat"><b>6</b>глав теории</span>
            <span class="feat"><b>4</b>типа нагрузки</span>
          </div>`
-      )
+      ),
+      0,
+      '08'
     );
     await wait(5.0);
     await app.fadeTo(1, 1.2);

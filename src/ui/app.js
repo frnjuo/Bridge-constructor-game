@@ -38,6 +38,9 @@ const prop = (label, value, unit = '', { cls = '', bar = null } = {}) =>
     bar === null ? '' : `<i style="width:${Math.round(clamp(bar, 0.04, 1) * 100)}%"></i>`
   }</span><span class="pu">${unit}</span></div>`;
 
+// Ракурс главного меню: висячий мост пролива в нижней трети кадра, над ним — название и меню
+export const MENU_CAM = { pos: new THREE.Vector3(-70, 84, 300), target: new THREE.Vector3(0, 118, 0) };
+
 const CALC_STEPS = ['Сбор нагрузок', 'Статический расчёт', 'Проверка прочности', 'Прогиб и жёсткость', 'Ветер и сейсмика', 'Основания и опоры'];
 const STAGES = ['Локация', 'Тип моста', 'Нагрузка', 'Расчёт'];
 
@@ -361,6 +364,7 @@ export function createApp(engine, { demo = false } = {}) {
   function updateShift() {
     const W = window.innerWidth;
     let cx = W / 2;
+    let cy = 0;
     const s = state.screen;
     if (s === 'locations' || s === 'library') {
       const p = s === 'locations' ? 'loc' : 'lib';
@@ -368,10 +372,89 @@ export function createApp(engine, { demo = false } = {}) {
     } else if (s === 'build') {
       const { L, R } = buildBounds();
       cx = (L + R) / 2;
+      // мост чуть выше центра: под ним остаются панели «ЭТАП» / «РИСКИ» и нижняя панель
+      cy = window.innerHeight * 0.05;
       $('#scr-build').style.setProperty('--cx', `${cx}px`);
+      document.body.style.setProperty('--hud-cx', `${cx}px`); // подписи ролика — по центру HUD
       drawFrame();
     }
-    engine.setShift(cx - W / 2);
+    engine.setShift(cx - W / 2, cy);
+  }
+
+  // Ракурс конструктора: исходная камера локации, приближенная или отодвинутая вдоль того же
+  // направления так, чтобы мост целиком (по габаритам) помещался в HUD-рамке между панелями
+  // и не уходил под шкалу этапов сверху. zoom < 1 — дополнительное приближение (расчёт).
+  const fitCamera = new THREE.PerspectiveCamera();
+  function buildCam(zoom = 1, w = engine.world) {
+    const base = w.cam;
+    const b = w.bridge;
+    if (!b || state.screen !== 'build') return { pos: base.pos.clone(), target: base.target.clone() };
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const r = remPx();
+    const { L, R } = buildBounds();
+    const frameHalf = (R - L) / 2 - 9.3 * r;
+    const kx = (frameHalf * 0.9) / (W / 2);
+    const cy = H * 0.05;
+    const kTop = (H / 2 - cy - 10.5 * r) / (H / 2);
+    const box = new THREE.Box3().setFromObject(b.group);
+    const pts = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
+    const cam = fitCamera;
+    cam.fov = engine.camera.fov;
+    cam.aspect = W / H;
+    cam.near = engine.camera.near;
+    cam.far = engine.camera.far;
+    cam.updateProjectionMatrix();
+    const dir = base.pos.clone().sub(base.target);
+    const tgt = base.target.clone();
+    const place = (s) => {
+      cam.position.copy(tgt).addScaledVector(dir, s);
+      cam.lookAt(tgt);
+      cam.updateMatrixWorld();
+    };
+    const fits = (s) => {
+      place(s);
+      for (const p of pts) {
+        const v = p.clone().project(cam);
+        if (v.z > 1 || Math.abs(v.x) > kx || v.y > kTop) return false;
+      }
+      return true;
+    };
+    const fitScale = () => {
+      let lo = 0.75;
+      let hi = 2.4;
+      if (fits(lo)) return lo;
+      for (let i = 0; i < 14; i++) {
+        const m = (lo + hi) / 2;
+        if (fits(m)) hi = m;
+        else lo = m;
+      }
+      return hi;
+    };
+    // проезжая часть в середине пролёта — на 38 % высоты экрана, выше панелей «ЭТАП» / «РИСКИ»
+    const deck = new THREE.Vector3(0, w.D ?? (box.min.y + box.max.y) / 2, 0);
+    const want = (H / 2 - cy - 0.38 * H) / (H / 2);
+    const span = dir.length();
+    let s = 1;
+    for (let pass = 0; pass < 3; pass++) {
+      s = fitScale();
+      const y0 = tgt.y;
+      let a = -span;
+      let c = span;
+      for (let i = 0; i < 18; i++) {
+        const m = (a + c) / 2;
+        tgt.y = y0 + m;
+        place(s);
+        if (deck.clone().project(cam).y > want) a = m;
+        else c = m;
+      }
+      tgt.y = y0 + (a + c) / 2;
+    }
+    s = fitScale();
+    const pos = tgt.clone().addScaledVector(dir, s * zoom);
+    if (w.heightAt) pos.y = Math.max(pos.y, w.heightAt(pos.x, pos.z) + 6); // не под рельефом
+    return { pos, target: tgt.clone() };
   }
 
   // Восьмиугольная HUD-рамка вокруг моста: разрывы сверху/снизу и там, где к ней «пристыкованы» панели
@@ -391,8 +474,9 @@ export function createApp(engine, { demo = false } = {}) {
       return;
     }
     const c = Math.min(8 * r, (y1 - y0) * 0.18, (x1 - x0) * 0.15);
-    const gT = 12.5 * r;
-    const gB = 17.5 * r;
+    // разрывы сверху и снизу — по ширине шкалы этапов и значков условий (с запасом)
+    const gT = Math.max(12.5 * r, $('#hud-top').offsetWidth / 2 + 1.6 * r);
+    const gB = Math.max(17.5 * r, $('#hud-chips').offsetWidth / 2 + 2 * r, $('#stress-legend').offsetWidth / 2 + 2 * r);
     const gap = (el) => {
       const a = el.offsetTop - 0.9 * r;
       const b = el.offsetTop + el.offsetHeight + 0.9 * r;
@@ -502,7 +586,7 @@ export function createApp(engine, { demo = false } = {}) {
       w.setBridge('suspension', 1, bridgeById('suspension').color);
       w.setSurface('road');
       w.startTraffic('cars');
-      cam = { pos: new THREE.Vector3(-118, 22, 132), target: new THREE.Vector3(38, 40, 0) };
+      cam = MENU_CAM;
     } else if (kind === 'locations') {
       w = getWorld(state.locId);
       w.clearBridge();
@@ -520,21 +604,21 @@ export function createApp(engine, { demo = false } = {}) {
         w.setBridge(b.id, spanLayout(w.loc, b).spans, b.color);
       } else w.clearBridge();
       w.setSurface(state.loadId === 'rail' ? 'rail' : 'road');
-      cam = w.cam;
+      cam = buildCam(1, w);
     }
     const sameWorld = engine.world === w;
     if (!sameWorld) {
       if (prev !== null) await fadeTo(1, 0.3);
       engine.setWorld(w, cam);
       updateShift();
-      engine.shift = engine.shiftTarget;
-      engine.applyShift();
+      engine.snapShift();
       await fadeTo(0, 0.6);
     } else {
       w.applySpan?.();
       engine.flyTo(cam.pos, cam.target, 1.6);
     }
-    engine.setOrbit(kind === 'menu' ? 0.03 : kind === 'library' ? 0.07 : kind === 'locations' ? 0.025 : 0);
+    engine.setOrbit(kind === 'library' ? 0.07 : kind === 'locations' ? 0.025 : 0);
+    engine.setSway(kind === 'menu' ? 0.14 : 0, 46);
     engine.setInteractive(kind !== 'menu' && !demo);
   }
 
@@ -572,9 +656,9 @@ export function createApp(engine, { demo = false } = {}) {
     const piers = l.maxPiers === 0 ? 'нельзя' : `до ${l.maxPiers}`;
     $('#loc-details').innerHTML = `
       <div class="props-head">
-        <div class="kicker" style="display:flex;justify-content:space-between">Условия строительства<span>Сложность${diffHtml(l.difficulty)}</span></div>
+        <div class="kicker">Условия строительства</div>
         <h2 class="props-title">${l.name}</h2>
-        <div class="props-sub">${l.region}</div>
+        <div class="props-sub props-split"><span>${l.region}</span><span class="nw">Сложность${diffHtml(l.difficulty)}</span></div>
       </div>
       <div class="props-body">
         <div class="sec">Параметры местности</div>
@@ -926,6 +1010,8 @@ export function createApp(engine, { demo = false } = {}) {
     const b = bridgeById(id);
     const built = w.setBridge(id, spanLayout(w.loc, b).spans, b.color);
     w.setSurface(state.loadId === 'rail' ? 'rail' : 'road');
+    const cam = buildCam();
+    engine.flyTo(cam.pos, cam.target, 1.4);
     await reveal(built, 1.6);
   }
 
@@ -991,8 +1077,9 @@ export function createApp(engine, { demo = false } = {}) {
       gVal.style.color = uColor(u);
     };
 
-    const cam = w.cam;
-    const camPos = cam.pos.clone().sub(cam.target).multiplyScalar(0.8).add(cam.target);
+    // лёгкое приближение к мосту на время испытания (ракурс подобран так, что мост остаётся в рамке)
+    const cam = buildCam(0.95);
+    const camPos = cam.pos;
     engine.setOrbit(0);
     engine.flyTo(camPos, cam.target, 2.4);
 
@@ -1088,7 +1175,7 @@ export function createApp(engine, { demo = false } = {}) {
         <h2 class="props-title st-${res.status}">${st.short}</h2>
         <div class="props-sub">${br.full}<br><b>${loc.name}</b></div>
       </div>
-      <div class="sum"><div class="sum-row"><span>Пройдено ${passed} из ${n} проверок</span><span>[${Math.round((passed / n) * 100)}%]</span></div><div class="bar"><i style="width:${(passed / n) * 100}%;background:${
+      <div class="sum"><div class="sum-row"><span>Проверки: ${passed} из ${n}</span><span>[${Math.round((passed / n) * 100)}%]</span></div><div class="bar"><i style="width:${(passed / n) * 100}%;background:${
         passed === n ? 'var(--teal)' : 'var(--blue)'
       }"></i></div></div>
       <div class="props-body">${order
@@ -1143,8 +1230,8 @@ export function createApp(engine, { demo = false } = {}) {
     $('#build-left').classList.remove('locked');
     $('#build-right').classList.remove('away');
     renderBuild();
-    const w = engine.world;
-    engine.flyTo(w.cam.pos, w.cam.target, 1.6);
+    const cam = buildCam();
+    engine.flyTo(cam.pos, cam.target, 1.6);
     updateShift();
   }
 
@@ -1186,6 +1273,8 @@ export function createApp(engine, { demo = false } = {}) {
         u.uScanColor.value.copy(CYAN);
       }
     }
+    // на карте напряжений свечение результата приглушено, иначе оно смешивается со шкалой цвета
+    if (state.stressMap && fx.mode !== 'none') u.uGlow.value *= fx.mode === 'fail' ? 0.2 : 0;
   }
 
   window.addEventListener('resize', () => updateShift());

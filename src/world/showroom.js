@@ -4,14 +4,16 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildBridge } from './bridges.js';
 import { bridgeUniforms } from './materials.js';
 import { gridTexture } from './textures.js';
+import { studioSky, SKY } from './locationScene.js';
 
 const DECK = { beam: 12, truss: 10, arch: 24, cantilever: 12, cable: 14, suspension: 14, pontoon: 2.4 };
 const SPANS = { beam: 2 };
 
 export function createShowroom(renderer) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x07090d);
-  scene.fog = new THREE.Fog(0x07090d, 260, 620);
+  scene.background = new THREE.Color(SKY.top);
+  scene.add(studioSky());
+  scene.fog = new THREE.Fog(SKY.horizon, 260, 620);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.35;
@@ -89,7 +91,8 @@ export function createShowroom(renderer) {
     get bridge() {
       return bridge;
     },
-    cam: { pos: new THREE.Vector3(84, 46, 104), target: new THREE.Vector3(0, 12, 0) },
+    // камера чуть дальше, чтобы модель целиком помещалась между списком и панелью свойств
+    cam: { pos: new THREE.Vector3(103, 56, 127), target: new THREE.Vector3(0, 12, 0) },
     setBridge(type, color) {
       if (bridge) {
         slot.remove(bridge.group);

@@ -203,7 +203,7 @@ export const LOCATIONS = [
       bankY: 2.2,
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
-      cam: { pos: [70, 34, 125], target: [0, 1, 0] },
+      cam: { pos: [44, 52, 130], target: [0, 1, 0] },
       view: { pos: [330, 220, 400], target: [0, 0, 0] },
     },
   },
