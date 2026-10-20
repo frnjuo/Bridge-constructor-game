@@ -58,6 +58,7 @@ export class Engine {
     this.sway = null;
     this.userControl = false;
     this.flying = false;
+    this.flySeq = 0; // номер текущего перелёта: новый перелёт или jumpTo отменяет прежний
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -146,6 +147,8 @@ export class Engine {
   }
 
   jumpTo(pos, target) {
+    this.flySeq++;
+    this.flying = false;
     this.camera.position.copy(pos);
     this.target.copy(target);
     this.controls.target.copy(target);
@@ -165,12 +168,14 @@ export class Engine {
     let dTheta = s1.theta - s0.theta;
     if (dTheta > Math.PI) dTheta -= Math.PI * 2;
     if (dTheta < -Math.PI) dTheta += Math.PI * 2;
+    const seq = ++this.flySeq;
     this.flying = true;
     this.userControl = false;
     if (this.sway) this.sway.base = null;
     return animate(
       duration,
       (k) => {
+        if (seq !== this.flySeq) return; // заменён новым перелётом или сменой сцены
         this.target.lerpVectors(t0, t1, k);
         const s = new THREE.Spherical(
           s0.radius + (s1.radius - s0.radius) * k,

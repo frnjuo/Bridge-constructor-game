@@ -687,6 +687,7 @@ export function createApp(engine, { demo = false } = {}) {
     else if (screen !== 'build') state.returnResult = false;
     state.screen = screen;
     if (screen === 'theory' && prev !== 'theory') state.backTo = ['library', 'build', 'locations'].includes(prev) ? prev : 'menu';
+    $('#settings').classList.remove('show');
     // смена 3D-сцены: сначала затемнение, потом новый интерфейс — иначе он мелькает поверх старой сцены
     const target = { menu: worlds.get('strait'), locations: worlds.get(state.locId), build: worlds.get(state.locId), library: showroom }[screen];
     if (prev !== null && screen !== 'theory' && (!target || target !== engine.world)) {
@@ -696,7 +697,6 @@ export function createApp(engine, { demo = false } = {}) {
     }
     $$('.screen').forEach((s) => s.classList.toggle('active', s.id === `scr-${screen}`));
     $('#head').classList.toggle('hidden', !['locations', 'library', 'theory'].includes(screen));
-    $('#settings').classList.remove('show');
     refreshHeader();
     if (screen !== 'build') {
       state.phase = 'setup';
@@ -716,6 +716,12 @@ export function createApp(engine, { demo = false } = {}) {
       state.theoryId = opts.chapter || state.theoryId;
       renderTheory();
       transitioning = false;
+      // теория без своей 3D-сцены: если экран ещё тёмный (запуск сразу с теории), проявить его
+      const op = +getComputedStyle(fadeEl).opacity;
+      if (op > 0) {
+        fadeEl.style.opacity = String(op);
+        fadeTo(0, 0.4);
+      }
       engine.setInteractive(false);
       engine.setOrbit(0.03);
     } else if (screen === 'build') {
