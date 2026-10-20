@@ -7,7 +7,7 @@ import { LOCATIONS, GROUND, locationById } from '../data/locations.js';
 import { BRIDGES, bridgeById } from '../data/bridges.js';
 import { LOADS, INTENSITY, loadById } from '../data/loads.js';
 import { THEORY, theoryById } from '../data/theory.js';
-import { calculate, fmt, formatCost, STATUS } from '../core/calc.js';
+import { calculate, fmt, fmtFlow, plural, BALL, formatCost, STATUS } from '../core/calc.js';
 import { spanLayout } from '../core/calc.js';
 import { animate, ease, clock } from '../core/clock.js';
 import { bridgeUniforms } from '../world/materials.js';
@@ -134,8 +134,9 @@ export function createApp(engine, { demo = false } = {}) {
     phase: 'setup',
     result: null,
     stressMap: false,
-    quiz: {},
-    read: new Set(['history']),
+    // в презентации и на скриншотах первая глава уже пройдена (с верным ответом в тесте)
+    quiz: demo ? { history: theoryById('history').quiz.answer } : {},
+    read: new Set(demo ? ['history'] : []),
     progress: demo ? { canal: 3, river: 2 } : loadProgress(),
     backTo: 'menu',
     setCat: 'graphics',
@@ -256,7 +257,7 @@ export function createApp(engine, { demo = false } = {}) {
   // ────────────────────────────── обработчики
   ui.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
-    if (!el || busy) return;
+    if (!el || busy || transitioning) return;
     const d = el.dataset;
     switch (d.act) {
       case 'go':
@@ -510,7 +511,12 @@ export function createApp(engine, { demo = false } = {}) {
     svg.setAttribute('class', `hud-frame ${state.phase === 'result' && state.result ? state.result.status : ''}`);
   }
 
+  let fxSeq = 0; // смена сцены/состояния отменяет незавершённые анимации эффектов
+  let navSeq = 0; // номер текущего перехода между экранами
+  let transitioning = false; // идёт смена 3D-сцены — клики игнорируются
+
   function resetFx() {
+    fxSeq++;
     fx.mode = 'none';
     const u = bridgeUniforms;
     u.uGlow.value = 0;
@@ -529,10 +535,11 @@ export function createApp(engine, { demo = false } = {}) {
   }
 
   async function reveal(b, dur = 1.5) {
+    const seq = fxSeq;
     const ext = bridgeExtent(b);
     bridgeUniforms.uReveal.value = ext.min;
-    await animate(dur, (k) => (bridgeUniforms.uReveal.value = lerp(ext.min - 2, ext.max + 4, k)), ease.inOut);
-    bridgeUniforms.uReveal.value = 1e5;
+    await animate(dur, (k) => seq === fxSeq && (bridgeUniforms.uReveal.value = lerp(ext.min - 2, ext.max + 4, k)), ease.inOut);
+    if (seq === fxSeq) bridgeUniforms.uReveal.value = 1e5;
   }
 
   function setCrumbs(...parts) {
@@ -545,7 +552,11 @@ export function createApp(engine, { demo = false } = {}) {
       if (screen === 'theory' && opts.chapter) openChapter(opts.chapter);
       return;
     }
+    const nav = ++navSeq;
     const prev = state.screen;
+    // из результата расчёта в теорию и обратно — результат остаётся на экране
+    if (screen === 'theory' && prev === 'build' && state.phase === 'result') state.returnResult = true;
+    else if (screen !== 'build') state.returnResult = false;
     state.screen = screen;
     if (screen === 'theory' && prev !== 'theory') state.backTo = ['library', 'build', 'locations'].includes(prev) ? prev : 'menu';
     $$('.screen').forEach((s) => s.classList.toggle('active', s.id === `scr-${screen}`));
@@ -559,26 +570,48 @@ export function createApp(engine, { demo = false } = {}) {
     }
     if (screen === 'menu') {
       renderMenu();
-      await showWorld('menu', prev);
+      await showWorld('menu', prev, nav);
     } else if (screen === 'locations') {
       renderLocations();
-      await showWorld('locations', prev);
+      await showWorld('locations', prev, nav);
     } else if (screen === 'library') {
       renderLibrary();
-      await showWorld('library', prev);
+      await showWorld('library', prev, nav);
     } else if (screen === 'theory') {
       state.theoryId = opts.chapter || state.theoryId;
       renderTheory();
       engine.setInteractive(false);
       engine.setOrbit(0.03);
     } else if (screen === 'build') {
+      const restore = state.returnResult && prev === 'theory' && state.result && state.bridgeId;
+      state.returnResult = false;
       enterBuild();
-      await showWorld('build', prev);
+      await showWorld('build', prev, nav);
+      if (restore && nav === navSeq) restoreResult();
     }
     updateShift();
   }
 
-  async function showWorld(kind, prev) {
+  // вернуть на экран результат последнего расчёта (после перехода в теорию)
+  function restoreResult() {
+    const res = state.result;
+    const load = loadById(state.loadId);
+    state.phase = 'result';
+    $('#build-left').classList.add('locked');
+    $('#build-right').classList.add('away');
+    renderBuild();
+    renderResult(res, locationById(state.locId), bridgeById(state.bridgeId), load);
+    $('#result').classList.remove('hidden');
+    $('#risk').classList.remove('hidden');
+    fx.mode = res.status;
+    fx.t0 = clock.now - 5;
+    bridgeUniforms.uDefAmp.value = state.resultAmp || 0;
+    engine.world.startTraffic(load.id);
+    if (res.status === 'fail') engine.world.traffic.speedK = 0;
+    updateShift();
+  }
+
+  async function showWorld(kind, prev, nav = navSeq) {
     let w;
     let cam;
     if (kind === 'menu') {
@@ -608,14 +641,19 @@ export function createApp(engine, { demo = false } = {}) {
     }
     const sameWorld = engine.world === w;
     if (!sameWorld) {
+      transitioning = true;
       if (prev !== null) await fadeTo(1, 0.3);
+      if (nav !== navSeq) return; // пока гасли, начался другой переход — он и решает, что показать
       engine.setWorld(w, cam);
       updateShift();
       engine.snapShift();
       await fadeTo(0, 0.6);
+      transitioning = false;
+      if (nav !== navSeq) return;
     } else {
       w.applySpan?.();
       engine.flyTo(cam.pos, cam.target, 1.6);
+      if (+fadeEl.style.opacity > 0) fadeTo(0, 0.4);
     }
     engine.setOrbit(kind === 'library' ? 0.07 : kind === 'locations' ? 0.025 : 0);
     engine.setSway(kind === 'menu' ? 0.14 : 0, 46);
@@ -663,12 +701,12 @@ export function createApp(engine, { demo = false } = {}) {
       <div class="props-body">
         <div class="sec">Параметры местности</div>
         ${prop('Ширина препятствия', fmt(l.span), 'м')}
-        ${prop('Высота над дном', fmt(l.height), 'м')}
-        ${prop('Скорость течения', fmt(l.flow, 1), 'м/с')}
+        ${prop('Высота над водой', fmt(l.height, l.height < 10 ? 1 : 0), 'м')}
+        ${prop('Скорость течения', fmtFlow(l.flow), 'м/с')}
         ${prop('Расчётный ветер', fmt(l.wind), 'м/с')}
-        ${prop('Сейсмичность', l.seismic ? fmt(l.seismic) : 'нет', l.seismic ? 'балл' : '')}
+        ${prop('Сейсмичность', l.seismic ? fmt(l.seismic) : 'нет', l.seismic ? plural(l.seismic, BALL) : '')}
         ${prop('Грунт основания', GROUND[l.ground].short)}
-        ${prop('Опоры в пролёте', piers, '', { cls: l.maxPiers === 0 ? 'bad' : '' })}
+        ${prop('Промежуточные опоры', piers, '', { cls: l.maxPiers === 0 ? 'bad' : '' })}
         ${prop('Судовой ход', l.fairway ? fmt(l.fairway) : 'нет', l.fairway ? 'м' : '')}
         <div class="sec">Задание</div>
         <p class="txt">${l.task}</p>
@@ -711,20 +749,6 @@ export function createApp(engine, { demo = false } = {}) {
         <div class="kicker">Модель ${num2(i).slice(0, 2)} / ${String(BRIDGES.length).padStart(2, '0')}</div>
         <h2 class="props-title sm">${b.full}</h2>
         <div class="props-sub">${b.material}</div>
-      </div>
-      <div class="props-body">
-        <div class="sec">Характеристики</div>
-        ${prop('Макс. пролёт', b.floating ? 'любой' : fmt(b.maxSpan), b.floating ? '' : 'м', { bar: spanK })}
-        ${prop('Несущая способность', fmt(b.capacity), 'кН/м', { bar: b.capacity / 90 })}
-        ${prop('Ветроустойчивость', fmt(b.windLimit), 'м/с', { bar: b.windLimit / 50 })}
-        ${prop('Сейсмостойкость', fmt(b.seismicLimit, 1), 'балл', { bar: b.seismicLimit / 9 })}
-        ${prop('Стоимость 1 м', fmt(b.costPerM, 1), 'млн ₽', { bar: b.costPerM / 4.5 })}
-        <div class="sec">Достоинства</div>
-        <ul class="plist">${b.pros.map((p) => `<li>${p}</li>`).join('')}</ul>
-        <div class="sec">Ограничения</div>
-        <ul class="plist minus">${b.cons.map((p) => `<li>${p}</li>`).join('')}</ul>
-        <div class="sec">Примеры</div>
-        <p class="txt">${b.examples.join(' · ')}</p>
         <div class="check-row ${state.libForces ? 'on' : ''}" data-act="lib-forces"><span class="box">${icon('check')}</span>Схема усилий</div>
         <div class="legend-in ${state.libForces ? '' : 'hidden'}" id="lib-legend">
           <span><i class="sw" style="background:var(--compress)"></i>Сжатие</span>
@@ -732,6 +756,20 @@ export function createApp(engine, { demo = false } = {}) {
           <span><i class="sw" style="background:linear-gradient(90deg,var(--tension),#8c99a8,var(--compress))"></i>Изгиб</span>
           <span><i class="sw" style="background:#8c99a8"></i>Без усилий</span>
         </div>
+      </div>
+      <div class="props-body">
+        <div class="sec">Характеристики</div>
+        ${prop('Макс. пролёт', b.floating ? 'любой' : fmt(b.maxSpan), b.floating ? '' : 'м', { bar: spanK })}
+        ${prop('Несущая способность', fmt(b.capacity), 'кН/м', { bar: b.capacity / 90 })}
+        ${prop('Ветроустойчивость', fmt(b.windLimit), 'м/с', { bar: b.windLimit / 50 })}
+        ${prop('Сейсмостойкость', fmt(b.seismicLimit, Number.isInteger(b.seismicLimit) ? 0 : 1), plural(b.seismicLimit, BALL), { bar: b.seismicLimit / 9 })}
+        ${prop('Стоимость 1 м', fmt(b.costPerM, 1), 'млн ₽', { bar: b.costPerM / 4.5 })}
+        <div class="sec">Достоинства</div>
+        <ul class="plist">${b.pros.map((p) => `<li>${p}</li>`).join('')}</ul>
+        <div class="sec">Ограничения</div>
+        <ul class="plist minus">${b.cons.map((p) => `<li>${p}</li>`).join('')}</ul>
+        <div class="sec">Примеры</div>
+        <p class="txt">${b.examples.join(' · ')}</p>
       </div>`;
   }
 
@@ -774,7 +812,7 @@ export function createApp(engine, { demo = false } = {}) {
     $('#th-article').innerHTML = `
       <div class="article-head"><div class="ch">Глава ${ROMAN[idx]}</div><h1>${t.title}</h1></div>
       <div class="article-body">
-        <div class="meta"><span>${t.minutes} мин чтения</span><span>${state.read.has(t.id) ? 'Глава изучена' : 'Ответь на вопрос справа'}</span></div>
+        <div class="meta"><span>${t.minutes} мин чтения</span><span>${state.read.has(t.id) ? 'Глава изучена' : 'Ответьте на вопрос справа'}</span></div>
         <p class="lead">${t.lead}</p>${t.body}
       </div>`;
     $('#th-article').scrollTop = 0;
@@ -783,17 +821,20 @@ export function createApp(engine, { demo = false } = {}) {
     const q = t.quiz;
     const ans = state.quiz[t.id];
     $('#th-side').innerHTML = `
-      <div class="props-head"><div class="kicker">Проверь себя</div><h2 class="props-title">Тест</h2><div class="props-sub">Глава ${ROMAN[idx]} · один вопрос</div></div>
+      <div class="props-head"><div class="kicker">Проверьте себя</div><h2 class="props-title">Тест</h2><div class="props-sub">Глава ${ROMAN[idx]} · один вопрос</div></div>
       <div class="props-body">
         <div class="quiz-q">${q.q}</div>
-        ${q.options
+        <div class="quiz-opts ${ans === q.answer ? 'done' : ''}">${q.options
           .map((o, i) => {
+            // после неверного ответа отмечаем только выбранный вариант — правильный не подсказываем
             let cls = '';
-            if (ans !== undefined) cls = i === q.answer ? 'right' : i === ans ? 'wrong' : '';
+            if (ans !== undefined) cls = i === ans ? (ans === q.answer ? 'right' : 'wrong') : '';
             return `<div class="opt ${cls}" data-act="quiz" data-i="${i}"><span class="dot"></span>${o}</div>`;
           })
-          .join('')}
-        <div class="quiz-res">${ans === undefined ? '' : ans === q.answer ? '<span class="ok">Верно — глава засчитана</span>' : '<span class="no">Неверно — перечитай раздел</span>'}</div>
+          .join('')}</div>
+        <div class="quiz-res">${
+          ans === undefined ? '' : ans === q.answer ? '<span class="ok">Верно — глава засчитана</span>' : '<span class="no">Неверно — перечитайте раздел и выберите другой ответ</span>'
+        }</div>
         <div class="sec">Ключевые понятия</div>
         <div class="gloss">${GLOSSARY.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('')}</div>
       </div>`;
@@ -806,7 +847,7 @@ export function createApp(engine, { demo = false } = {}) {
 
   function answerQuiz(i) {
     const t = theoryById(state.theoryId);
-    if (state.quiz[t.id] !== undefined) return;
+    if (state.quiz[t.id] === t.quiz.answer) return; // уже отвечено верно
     state.quiz[t.id] = i;
     if (i === t.quiz.answer) state.read.add(t.id);
     renderTheory();
@@ -891,7 +932,7 @@ export function createApp(engine, { demo = false } = {}) {
       tab = state.phase === 'calc' ? 'Этап 4 · Расчёт' : 'Этап 4 · Итог';
       const all = state.phase === 'result';
       body = `<ul class="tasks">${CALC_STEPS.map((t) => `<li class="cs ${all ? 'done' : ''}">${ck}<span>${t}</span></li>`).join('')}</ul>`;
-      if (all && state.result) body += `<div class="stage-res">Итог<b class="st-${state.result.status}">${STATUS[state.result.status].short}</b></div>`;
+      if (all && state.result) body += `<div class="stage-res">Итог<b class="st-${state.result.status}">${state.result.short || STATUS[state.result.status].short}</b></div>`;
     }
     $('#stepper').innerHTML = `<div class="tab">${tab}</div><div class="cf">${body}</div>`;
     if (state.screen === 'build') drawFrame();
@@ -915,9 +956,9 @@ export function createApp(engine, { demo = false } = {}) {
     const loc = locationById(state.locId);
     const chip = (ic, k, v) => `<div class="hud-chip">${icon(ic)}<div>${k}<b>${v}</b></div></div>`;
     $('#hud-chips').innerHTML =
-      chip('span', 'Пролёт', `${fmt(loc.span)} <span class="nc">м</span>`) +
+      chip('span', 'Ширина', `${fmt(loc.span)} <span class="nc">м</span>`) +
       chip('wind', 'Ветер', `${fmt(loc.wind)} <span class="nc">м/с</span>`) +
-      chip('quake', 'Сейсмичность', loc.seismic ? `${loc.seismic} баллов` : 'нет') +
+      chip('quake', 'Сейсмичность', loc.seismic ? `${loc.seismic} <span class="nc">${plural(loc.seismic, BALL)}</span>` : 'нет') +
       chip('ground', 'Грунт', GROUND[loc.ground].short);
     $('#hud-chips').classList.toggle('hidden', state.phase !== 'setup');
   }
@@ -988,12 +1029,12 @@ export function createApp(engine, { demo = false } = {}) {
         ${prop('Нагрузка <span class="nc">q</span>', fmt(q, 1), 'кН/м', { cls: 'hi' })}
         <p class="q-note">${load.note}</p>
         <div class="sec">Условия локации</div>
-        ${prop('Пролёт', fmt(loc.span), 'м')}
+        ${prop('Ширина препятствия', fmt(loc.span), 'м')}
         ${prop('Ветер', fmt(loc.wind), 'м/с')}
-        ${prop('Сейсмичность', loc.seismic ? fmt(loc.seismic) : 'нет', loc.seismic ? 'балл' : '')}
+        ${prop('Сейсмичность', loc.seismic ? fmt(loc.seismic) : 'нет', loc.seismic ? plural(loc.seismic, BALL) : '')}
         ${prop('Грунт', GROUND[loc.ground].short)}
-        ${prop('Течение', fmt(loc.flow, 1), 'м/с')}
-        ${prop('Опоры в пролёте', loc.maxPiers ? `до ${loc.maxPiers}` : 'нельзя', '', { cls: loc.maxPiers ? '' : 'bad' })}
+        ${prop('Течение', fmtFlow(loc.flow), 'м/с')}
+        ${prop('Промежуточные опоры', loc.maxPiers ? `до ${loc.maxPiers}` : 'нельзя', '', { cls: loc.maxPiers ? '' : 'bad' })}
       </div>`;
   }
 
@@ -1121,8 +1162,11 @@ export function createApp(engine, { demo = false } = {}) {
       fx.mode = 'fail';
       fx.t0 = clock.now;
       $('#vignette').className = 'vignette fail';
-      animate(1.8, (k) => (bridgeUniforms.uDefAmp.value = lerp(passAmp, failAmp, k)), ease.outBack);
+      const seq = fxSeq;
+      animate(1.8, (k) => seq === fxSeq && (bridgeUniforms.uDefAmp.value = lerp(passAmp, failAmp, k)), ease.outBack);
+      state.resultAmp = failAmp;
     } else {
+      state.resultAmp = passAmp;
       fx.mode = res.status;
       fx.t0 = clock.now;
       $('#vignette').className = `vignette ${res.status === 'ok' ? 'ok' : ''}`;
@@ -1148,7 +1192,7 @@ export function createApp(engine, { demo = false } = {}) {
       let a = '';
       if (c.id === 'span')
         a = loc.maxPiers === 0 ? 'Перекрыть препятствие одним пролётом: арочный, вантовый или висячий мост.' : 'Выбрать схему с бóльшим пролётом.';
-      else if (c.id === 'strength') a = load.id === 'rail' ? 'Для поездов нужна жёсткая схема — ферма или балка.' : 'Снизить интенсивность движения или выбрать более несущую схему.';
+      else if (c.id === 'strength') a = load.id === 'rail' ? 'Для поездов нужна жёсткая схема — ферма или балка.' : 'Снизить интенсивность движения или выбрать схему с большей несущей способностью.';
       else if (c.id === 'stiffness') a = 'Нужна более жёсткая конструкция — ферма или арка.';
       else if (c.id === 'wind') a = 'Выбрать аэродинамически устойчивую схему — ферму или арку.';
       else if (c.id === 'seismic') a = 'Выбрать схему с большей сейсмостойкостью.';
@@ -1158,14 +1202,15 @@ export function createApp(engine, { demo = false } = {}) {
           : br.needsRock
             ? 'Арке нужны скальные берега — выбрать безраспорную схему.'
             : 'Убрать опоры из русла — нужен один большой пролёт.';
-      else if (c.id === 'fairway') a = 'Освободить судовой ход — пролёт без опор в русле.';
+      else if (c.id === 'fairway')
+        a = br.floating ? 'Понтоны перекрывают русло — нужен мост с пролётом над фарватером.' : 'Освободить судовой ход — пролёт без опор в русле.';
       if (a && !out.includes(a)) out.push(a);
     }
     return out.slice(0, 2);
   }
 
   function renderResult(res, loc, br, load) {
-    const st = STATUS[res.status];
+    const st = { label: res.title || STATUS[res.status].label, short: res.short || STATUS[res.status].short };
     const order = [...res.checks].sort((a, b) => b.u - a.u);
     const passed = res.checks.filter((c) => c.u <= 1).length;
     const n = res.checks.length;

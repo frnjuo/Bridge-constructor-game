@@ -86,6 +86,11 @@ export function runDemo(app, engine, { capture = false } = {}) {
     if (sel) await moveTo(sel, move);
     await wait(pause);
     const el = document.elementFromPoint(pos.x, pos.y)?.closest('[data-act]');
+    // промах (элемент перекрыт или за краем прокрутки) — это ошибка сценария, а не тихий пропуск
+    if (sel) {
+      const want = typeof sel === 'string' ? $(sel) : sel;
+      if (want && el !== want && !want.contains(el) && !el?.contains(want)) throw new Error(`demo: клик мимо ${typeof sel === 'string' ? sel : 'элемента'}`);
+    }
     hovered?.classList.add('is-press');
     animate(0.45, (k) => {
       ripple.style.opacity = String(1 - k);
@@ -250,7 +255,7 @@ export function runDemo(app, engine, { capture = false } = {}) {
     engine.flyTo(OUTRO_CAM.pos, OUTRO_CAM.target, 6, ease.out);
     await titleCard(
       TITLE(
-        'Учись проектировать мосты',
+        'Электронный образовательный ресурс',
         'От теории до расчёта',
         `<div class="feats">
            <span class="feat"><b>6</b>локаций</span>

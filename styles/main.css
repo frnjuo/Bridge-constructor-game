@@ -180,6 +180,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .row-desc { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s var(--ease); }
 .row-desc > div { overflow: hidden; }
 .row-desc p { margin: .5rem 0 .15rem; }
+/* длинные описания — обычным регистром, так их легче читать */
+.row-desc p.caps, .set-info .caps { text-transform: none; letter-spacing: 0; font-size: max(.98rem, 13px); line-height: 1.45; }
 .row.active .row-desc { grid-template-rows: 1fr; }
 .row-meta { display: flex; flex-direction: column; align-items: flex-end; gap: .45rem; align-self: start; padding-top: .35rem; font: 400 var(--fs-xs)/1 var(--font-d); letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
 .stars { display: inline-flex; gap: .2rem; color: #EDEDED; }
@@ -215,7 +217,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .plist.minus li::before { content: '−'; color: var(--muted); }
 
 /* флажок (квадратный) */
-.check-row { display: flex; align-items: center; gap: .8rem; padding: .75rem .9rem; margin-top: 1.2rem; background: var(--panel); cursor: pointer; font: 500 var(--fs-m)/1 var(--font-d); letter-spacing: .12em; text-transform: uppercase; transition: background .2s; }
+.check-row { display: flex; align-items: center; gap: .8rem; padding: .75rem .9rem; margin-top: 1rem; background: var(--panel); cursor: pointer; font: 500 var(--fs-m)/1 var(--font-d); letter-spacing: .12em; text-transform: uppercase; transition: background .2s; }
 .check-row:hover, .check-row.is-hover { background: var(--panel-hover); }
 .check-row:active, .check-row.is-press { background: var(--panel-press); }
 .box { width: 1.15rem; height: 1.15rem; flex: none; border: 1px solid var(--text-2); display: grid; place-items: center; }
@@ -376,7 +378,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .loads { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; }
 .load-opt { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr 1fr; column-gap: .7rem; row-gap: .3rem; align-items: center; min-height: max(3.5rem, 38px); padding: .5rem .75rem; background: rgba(70, 70, 70, .6); color: #B9B9BE; cursor: pointer; text-align: left; transition: background .2s, color .2s; }
 .load-opt .ic-game { grid-row: 1 / span 2; width: 2.3rem; height: 2.3rem; }
-.load-opt span { align-self: end; font: 500 var(--fs-xs)/1 var(--font-d); letter-spacing: .06em; text-transform: uppercase; color: var(--text); white-space: nowrap; }
+.load-opt > span { align-self: end; font: 500 var(--fs-xs)/1 var(--font-d); letter-spacing: .06em; text-transform: uppercase; color: var(--text); white-space: nowrap; }
 .load-opt small { align-self: start; font: 400 var(--fs-xs)/1 var(--font-d); letter-spacing: .04em; color: var(--text-2); white-space: nowrap; }
 .load-opt:hover, .load-opt.is-hover { background: rgba(110, 110, 112, .75); color: #fff; }
 .load-opt:active, .load-opt.is-press { background: rgba(40, 40, 42, .9); }
@@ -474,6 +476,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hud-btn:hover, .hud-btn.is-hover { background: rgba(255, 255, 255, .12); }
 .hud-btn:active, .hud-btn.is-press { background: rgba(0, 0, 0, .3); }
 .hud-btn.on { background: var(--blue); color: #fff; }
+.hud-btn.on:hover, .hud-btn.on.is-hover { background: var(--blue-hi); }
+.hud-btn.on:active, .hud-btn.on.is-press { background: var(--blue-lo); }
 .hud-sep { width: 1px; height: 1.8rem; background: var(--line-strong); margin: 0 .2rem; }
 .hud-btn.primary { height: max(3.1rem, 33px); padding: 0 1.8rem; margin-left: .5rem; background: var(--blue); font-weight: 700; font-size: var(--fs-m); letter-spacing: .12em;
   clip-path: polygon(.9rem 0, 100% 0, 100% calc(100% - .9rem), calc(100% - .9rem) 100%, 0 100%, 0 .9rem); }
@@ -570,3 +574,5 @@ body.demo:has(#scr-build.active) #caption { left: var(--hud-cx, 50%); bottom: 8.
 #titlecard .feat { padding: 1.1rem 2rem; font: 500 1rem/1 var(--font-d); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
 #titlecard .feat + .feat { border-left: 1px solid var(--line-strong); }
 #titlecard .feat b { display: block; margin-bottom: .45rem; font: 700 1.9rem/1 var(--font-d); color: var(--blue-text); letter-spacing: .04em; }
+/* тест: после верного ответа варианты больше не нажимаются */
+.quiz-opts.done .opt { cursor: default; pointer-events: none; }

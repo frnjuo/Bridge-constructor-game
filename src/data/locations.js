@@ -2,10 +2,10 @@
 // span/height — реальные параметры (м), scene — параметры 3D-сцены (условные единицы).
 
 export const GROUND = {
-  rock: { name: 'Скальный грунт', short: 'скала' },
-  gravel: { name: 'Гравий и плотный песок', short: 'гравий' },
-  clay: { name: 'Суглинок', short: 'суглинок' },
-  silt: { name: 'Слабый илистый грунт', short: 'ил' },
+  rock: { name: 'Скальный грунт', short: 'скала', acc: 'скалу' },
+  gravel: { name: 'Гравий и плотный песок', short: 'гравий', acc: 'гравий' },
+  clay: { name: 'Суглинок', short: 'суглинок', acc: 'суглинок' },
+  silt: { name: 'Слабый илистый грунт', short: 'ил', acc: 'ил' },
 };
 
 export const LOCATIONS = [
