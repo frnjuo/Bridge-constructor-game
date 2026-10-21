@@ -32,7 +32,7 @@ const starsHtml = (n, total = 3) =>
   `<span class="stars">${Array.from({ length: total }, (_, i) => icon('star', i < n ? 'on' : 'off')).join('')}</span>`;
 const diffHtml = (n) => `<span class="diff">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
 const pct = (u) => `${Math.round(u * 100)}%`;
-const uColor = (u) => (u > 1 ? 'var(--red)' : u > 0.8 ? 'var(--orange)' : 'var(--teal)');
+const uColor = (u) => (u > 1 ? 'var(--fail)' : u > 0.8 ? 'var(--warn)' : 'var(--ok)');
 // строка панели свойств: метка … [значение | ед.]; bar — доля для тонкой шкалы внутри поля
 // длинное слово в поле значения («суглинок») — плотнее, чтобы не обрезалось на малых экранах
 const prop = (label, value, unit = '', { cls = '', bar = null } = {}) =>
@@ -40,9 +40,17 @@ const prop = (label, value, unit = '', { cls = '', bar = null } = {}) =>
     bar === null ? '' : `<i style="width:${Math.round(clamp(bar, 0.04, 1) * 100)}%"></i>`
   }</span><span class="pu">${unit}</span></div>`;
 
+// Размерная линия чертежа: выносные линии, засечки 45° и подпись в разрыве
+const rowsHead = (...cols) => `<div class="rows-head">${cols.map((c) => `<span>${c}</span>`).join('')}</div>`;
+const dimLine = (t) => `<div class="dim"><s class="l"></s><s class="r"></s><b></b><b></b><span>${t}</span></div>`;
+
 // Ракурс главного меню: висячий мост пролива в нижней трети кадра, над ним — название и меню
 export const MENU_CAM = { pos: new THREE.Vector3(-70, 84, 300), target: new THREE.Vector3(0, 118, 0) };
 
+// кадр конструктора (rem): отступ от колонок, верх и низ, длина угловых меток, вынос размерной линии
+const FRAME = { x: 2.5, top: 6.2, bottom: 11, a: 3, dim: 1.5 };
+// номера листов в штампе (06 — настройки)
+const SHEET = { menu: '01', locations: '02', library: '03', theory: '04', build: '05' };
 const CALC_STEPS = ['Сбор нагрузок', 'Статический расчёт', 'Проверка прочности', 'Прогиб и жёсткость', 'Ветер и сейсмика', 'Основания и опоры'];
 const STAGES = ['Локация', 'Тип моста', 'Нагрузка', 'Расчёт'];
 
@@ -118,7 +126,7 @@ export function createApp(engine, { demo = false } = {}) {
   injectSprite();
   // шрифты загружаются заранее — иначе часть текста ждала бы их при первом показе экрана
   try {
-    for (const f of ['400 1em Tektur', '500 1em Tektur', '700 1em Tektur', '400 1em Jost', '500 1em Jost', '600 1em Jost'])
+    for (const f of ['500 1em "Fira Sans Condensed"', '600 1em "Fira Sans Condensed"', '700 1em "Fira Sans Condensed"', '800 1em "Fira Sans Condensed"', 'italic 500 1em "Fira Sans Condensed"', '400 1em "Fira Sans"', '500 1em "Fira Sans"', '600 1em "Fira Sans"', '400 1em "Fira Mono"', '500 1em "Fira Mono"'])
       document.fonts.load(f, 'AБ').catch(() => {});
   } catch {
     /* FontFaceSet недоступен */
@@ -201,38 +209,39 @@ export function createApp(engine, { demo = false } = {}) {
   const rank = () => (totalStars() < 6 ? 'Инженер-стажёр' : totalStars() < 12 ? 'Инженер II категории' : 'Главный инженер');
 
   // ────────────────────────────── разметка
-  const footBack = (act = 'go" data-to="menu') => `<button class="txt-btn" data-act="${act}">Назад</button>`;
-  const viewHint = `<div class="view-hint">${icon('orbit')}Зажмите кнопку мыши, чтобы осмотреть</div>`;
+  // Оформление 3.0 «Синька · Штамп»: экран — чертёжный лист, навигация — в штампе справа внизу
+  const footBack = (act = 'go" data-to="menu') => `<button class="txt-btn" data-act="${act}">${icon('back')}Назад<kbd>Esc</kbd></button>`;
+  const primary = (attrs, text) => `<button class="txt-btn primary" ${attrs}>${text}${icon('next')}</button>`;
+  const viewHint = `<div class="view-hint"><b>Вид А</b>${icon('orbit')}Зажмите кнопку мыши, чтобы осмотреть</div>`;
   ui.innerHTML = `
+    <div id="sheet" aria-hidden="true"></div>
     <div class="screen" id="scr-menu">
       <div class="scrim"></div>
-      <div class="corner-logo">${LOGO_MARK}</div>
       <div class="menu-center">
         <div class="menu-kicker">Электронный образовательный ресурс</div>
-        <div class="wordmark menu-word">Мостострой</div>
+        <div class="menu-head"><div class="wordmark menu-word">Мостострой</div>${dimLine('3D-симулятор инженера-мостостроителя')}</div>
         <nav class="menu-list">
-          <button class="menu-item primary" data-act="go" data-to="locations">Строительство</button>
-          <button class="menu-item" data-act="go" data-to="library">Библиотека мостов</button>
-          <button class="menu-item" data-act="go" data-to="theory">Теория</button>
-          <button class="menu-item" data-act="settings">Настройки</button>
+          <button class="menu-item primary" data-act="go" data-to="locations">Строительство<span class="mi-note">${LOCATIONS.length} локаций</span></button>
+          <button class="menu-item" data-act="go" data-to="library">Библиотека мостов<span class="mi-note">${BRIDGES.length} моделей</span></button>
+          <button class="menu-item" data-act="go" data-to="theory">Теория<span class="mi-note">${THEORY.length} глав</span></button>
+          <button class="menu-item" data-act="settings">Настройки<span class="mi-note">—</span></button>
         </nav>
       </div>
-      <div class="corner bl" id="menu-stats"></div>
-      <div class="corner br">Прототип <b>2.0</b></div>
+      <div class="tblock tb-menu"><div class="corner-logo">${LOGO_MARK}</div><div class="corner bl" id="menu-stats"></div><div class="corner br">Прототип <b>3.0</b></div></div>
     </div>
 
     <div class="screen" id="scr-locations">
       <div class="side-l rows scroll" id="loc-list"></div>
       <div class="side-r props" id="loc-details"></div>
       ${viewHint}
-      <div class="foot">${footBack()}<button class="txt-btn primary" data-act="build">Начать строительство</button></div>
+      <div class="foot">${footBack()}${primary('data-act="build"', 'Начать строительство')}</div>
     </div>
 
     <div class="screen" id="scr-library">
       <div class="side-l rows scroll" id="lib-list"></div>
       <div class="side-r props" id="lib-details"></div>
       ${viewHint}
-      <div class="foot">${footBack()}<button class="txt-btn primary" data-act="lib-theory">Подробнее в теории</button></div>
+      <div class="foot">${footBack()}${primary('data-act="lib-theory"', 'Подробнее в теории')}</div>
     </div>
 
     <div class="screen" id="scr-theory">
@@ -240,23 +249,22 @@ export function createApp(engine, { demo = false } = {}) {
       <div class="ch-col scroll" id="th-list"></div>
       <div class="article scroll" id="th-article"></div>
       <div class="side-r props" id="th-side"></div>
-      <div class="foot">${footBack('back')}<button class="txt-btn primary" data-act="chapter" data-id="" id="th-next">Следующая глава</button></div>
+      <div class="foot">${footBack('back')}${primary('data-act="chapter" data-id="" id="th-next"', 'Следующая глава')}</div>
     </div>
 
     <div class="screen" id="scr-build">
       <div class="vignette" id="vignette"></div>
       <svg class="hud-frame" id="hud-frame" aria-hidden="true"></svg>
-      <button class="menu-tab" data-act="go" data-to="menu">Меню</button>
+      <button class="menu-tab" data-act="go" data-to="menu">${icon('back')}Меню<kbd>Esc</kbd></button>
       <div class="hud-top" id="hud-top"></div>
       <div class="tools" id="build-left">
-        <div class="kicker">Тип моста</div>
+        <div class="kicker"><i>1.</i>Тип моста</div>
         <div class="tool-grid" id="bridge-grid"></div>
         <div class="tool-name" id="tool-name"></div>
       </div>
       <div class="stage-panel" id="stepper"></div>
       <div class="props hud-props" id="build-right"></div>
-      <div class="props hud-props hidden" id="result"></div>
-      <div class="risk hidden" id="risk"></div>
+      <div class="hud-r"><div class="props hud-props hidden" id="result"></div><div class="risk hidden" id="risk"></div></div>
       <div class="place-hint" id="place-hint"><div class="xh"></div><div class="t">Выберите тип моста</div><div class="s">Модель появится над препятствием</div></div>
       <div class="hud-chips" id="hud-chips"></div>
       <div class="legend hidden" id="stress-legend"><span>Низкие</span><i class="ramp"></i><span>Предельные напряжения</span></div>
@@ -265,20 +273,20 @@ export function createApp(engine, { demo = false } = {}) {
 
     <header class="head hidden" id="head">
       <button class="logo-btn" data-act="go" data-to="menu" title="Главное меню">${LOGO_MARK}</button>
-      <div class="wordmark">Мостострой</div>
       <div class="crumbs" id="crumbs"></div>
+      <div class="tb-sheet">Лист<b id="tb-sheet"></b></div>
     </header>
 
     <div class="toast" id="toast"></div>
     <div class="modal-wrap" id="settings">
       <header class="head">
         <div class="corner-logo">${LOGO_MARK}</div>
-        <div class="wordmark">Мостострой</div>
-        <div class="crumbs">Настройки<i>/</i><b id="set-crumb"></b></div>
+        <div class="crumbs"><span>Мостострой · Настройки</span><b id="set-crumb"></b></div>
+        <div class="tb-sheet">Лист<b>06 / 06</b></div>
       </header>
       <div class="set-cats" id="set-cats"></div>
       <div class="set-body"><div class="set-rows" id="set-rows"></div><div class="set-info" id="set-info"></div></div>
-      <div class="foot"><button class="txt-btn" data-act="settings-close">Назад</button><button class="txt-btn primary" data-act="settings-apply">Применить</button></div>
+      <div class="foot">${footBack('settings-close')}${primary('data-act="settings-apply"', 'Применить')}</div>
     </div>`;
 
   vignette = $('#vignette');
@@ -380,6 +388,12 @@ export function createApp(engine, { demo = false } = {}) {
     }
   });
 
+  // Esc — «Назад» (в штампе), «Меню» в конструкторе или закрыть настройки, как подписано на клавише
+  window.addEventListener('keydown', (e) => {
+    if (demo || e.key !== 'Escape' || e.repeat || busy || transitioning) return;
+    ($('#settings.show [data-act="settings-close"]') || $('.screen.active .foot .txt-btn:not(.primary)') || $('.screen.active .menu-tab'))?.click();
+  });
+
   // ползунки настроек: щелчок или перетаскивание по строке задаёт значение
   $('#set-rows').addEventListener('pointerdown', (e) => {
     const row = e.target.closest('.set-row[data-range]');
@@ -466,17 +480,11 @@ export function createApp(engine, { demo = false } = {}) {
     const H = window.innerHeight;
     const r = remPx();
     const { L, R } = buildBounds();
-    const frameHalf = (R - L) / 2 - 9.3 * r;
+    // карточки «ЭТАП» и «ЗАМЕЧАНИЯ» стоят в боковых колонках — мост заполняет кадр между ними
+    const frameHalf = (R - L) / 2 - FRAME.x * r;
     const kx = (frameHalf * 0.9) / (W / 2);
     const cy = H * 0.05;
-    const kTop = (H / 2 - cy - 10.5 * r) / (H / 2);
-    // ниже верхнего края карточек «ЭТАП» и «РИСКИ» мост должен помещаться между ними —
-    // иначе карточки закрывают опоры и пяты арок
-    const cx = (L + R) / 2;
-    const st = $('#stepper');
-    const kCard = (H / 2 - cy - st.offsetTop) / (H / 2);
-    const xl = (st.offsetLeft + st.offsetWidth + 0.8 * r - cx) / (W / 2);
-    const xr = ($('#risk').offsetLeft - 0.8 * r - cx) / (W / 2);
+    const kTop = (H / 2 - cy - (FRAME.top + 0.8) * r) / (H / 2);
     const box = new THREE.Box3().setFromObject(b.group);
     const pts = [];
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
@@ -498,7 +506,6 @@ export function createApp(engine, { demo = false } = {}) {
       for (const p of pts) {
         const v = p.clone().project(cam);
         if (v.z > 1 || Math.abs(v.x) > kx || v.y > kTop) return false;
-        if (v.y < kCard && (v.x < xl || v.x > xr)) return false;
       }
       return true;
     };
@@ -587,56 +594,40 @@ export function createApp(engine, { demo = false } = {}) {
   }
 
   // Восьмиугольная HUD-рамка вокруг моста: разрывы сверху/снизу и там, где к ней «пристыкованы» панели
+  // Кадр конструктора как на чертеже: угловые метки, штрихпунктирные оси, размерная линия пролёта
+  // «L = 260 м» под мостом; в результате — рамка и размер в цвете итога
   function drawFrame() {
     const svg = $('#hud-frame');
     const W = window.innerWidth;
     const H = window.innerHeight;
     const r = remPx();
     const { L, R } = buildBounds();
-    const cx = (L + R) / 2;
-    const x0 = L + 9.3 * r;
-    const x1 = R - 9.3 * r;
-    const y0 = 5.85 * r;
-    const y1 = H - 6.9 * r;
+    const x0 = L + FRAME.x * r;
+    const x1 = R - FRAME.x * r;
+    const y0 = FRAME.top * r;
+    const y1 = H - FRAME.bottom * r;
     if (x1 - x0 < 10 * r) {
       svg.innerHTML = '';
       return;
     }
-    const c = Math.min(8 * r, (y1 - y0) * 0.18, (x1 - x0) * 0.15);
-    // разрывы сверху и снизу — по ширине шкалы этапов и значков условий (с запасом)
-    const gT = Math.max(12.5 * r, $('#hud-top').offsetWidth / 2 + 1.6 * r);
-    const gB = Math.max(17.5 * r, $('#hud-chips').offsetWidth / 2 + 2 * r, $('#stress-legend').offsetWidth / 2 + 2 * r);
-    const gap = (el) => {
-      const a = el.offsetTop - 0.9 * r;
-      const b = el.offsetTop + el.offsetHeight + 0.9 * r;
-      return [clamp(a, y0 + c + 4, y1 - c - 4), clamp(b, y0 + c + 4, y1 - c - 4)];
-    };
-    const lg = gap($('#stepper'));
-    const showRisk = state.phase === 'result' && !$('#risk').classList.contains('hidden');
-    const rg = showRisk ? gap($('#risk')) : null;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const a = FRAME.a * r;
+    const yd = y1 + FRAME.dim * r;
     const p = (n) => n.toFixed(1);
-    const sq = (x, y, cls, s = 6) => `<rect class="fm ${cls}" x="${p(x - s / 2)}" y="${p(y - s / 2)}" width="${s}" height="${s}"/>`;
-    const left = `M${p(cx - gT)} ${p(y0)}H${p(x0 + c)}L${p(x0)} ${p(y0 + c)}V${p(lg[0])}M${p(x0)} ${p(lg[1])}V${p(y1 - c)}L${p(x0 + c)} ${p(y1)}H${p(cx - gB)}`;
-    const right =
-      `M${p(cx + gT)} ${p(y0)}H${p(x1 - c)}L${p(x1)} ${p(y0 + c)}` +
-      (rg ? `V${p(rg[0])}M${p(x1)} ${p(rg[1])}` : '') +
-      `V${p(y1 - c)}L${p(x1 - c)} ${p(y1)}H${p(cx + gB)}`;
-    const marks = [
-      sq(cx - gT, y0, ''),
-      sq(cx + gT, y0, 'st'),
-      sq(cx - gB, y1, ''),
-      sq(cx + gB, y1, 'st'),
-      sq(x0, lg[0], ''),
-      sq(x0, lg[1], ''),
-      sq(x0 + c, y0, '', 4),
-      sq(x0, y1 - c, '', 4),
-      sq(x1 - c, y0, 'st', 4),
-      sq(x1, y1 - c, 'st', 4),
-      ...(rg ? [sq(x1, rg[0], 'st'), sq(x1, rg[1], 'st')] : [sq(x1, (lg[0] + lg[1]) / 2, 'st', 4)]),
-    ];
+    const crop = (x, y, sx, sy) => `M${p(x + sx * a)} ${p(y)}H${p(x)}V${p(y + sy * a)}`;
+    const tick = (x) => `M${p(x - 5)} ${p(yd + 5)}L${p(x + 5)} ${p(yd - 5)}`;
+    const label = `L = ${fmt(locationById(state.locId).span)} м`;
+    const gw = (label.length * 0.55 + 1.6) * r;
+    const st = state.phase === 'result' && state.result ? state.result.status : '';
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.innerHTML = `<path class="fl" d="${left}"/><path class="fl st" d="${right}"/>${marks.join('')}`;
-    svg.setAttribute('class', `hud-frame ${state.phase === 'result' && state.result ? state.result.status : ''}`);
+    svg.innerHTML =
+      (st ? `<rect class="fr st" x="${p(x0)}" y="${p(y0)}" width="${p(x1 - x0)}" height="${p(y1 - y0)}"/>` : '') +
+      `<path class="fl st" d="${crop(x0, y0, 1, 1)}${crop(x1, y0, -1, 1)}${crop(x0, y1, 1, -1)}${crop(x1, y1, -1, -1)}"/>` +
+      `<path class="ax" d="M${p(cx)} ${p(y0 - 0.6 * r)}V${p(y0 + 2.6 * r)}M${p(cx)} ${p(y1 - 2.6 * r)}V${p(y1 + 0.6 * r)}M${p(x0 - 0.6 * r)} ${p(cy)}H${p(x0 + 2.6 * r)}M${p(x1 - 2.6 * r)} ${p(cy)}H${p(x1 + 0.6 * r)}"/>` +
+      `<path class="dl st" d="M${p(x0)} ${p(y1 + 0.5 * r)}V${p(yd + 0.6 * r)}M${p(x1)} ${p(y1 + 0.5 * r)}V${p(yd + 0.6 * r)}M${p(x0)} ${p(yd)}H${p(cx - gw / 2)}M${p(cx + gw / 2)} ${p(yd)}H${p(x1)}${tick(x0)}${tick(x1)}"/>` +
+      `<text class="dt st" x="${p(cx)}" y="${p(yd + 0.32 * r)}" text-anchor="middle">${label}</text>`;
+    svg.setAttribute('class', `hud-frame ${st}`);
   }
 
   let fxSeq = 0; // смена сцены/состояния отменяет незавершённые анимации эффектов
@@ -670,8 +661,10 @@ export function createApp(engine, { demo = false } = {}) {
     if (seq === fxSeq) bridgeUniforms.uReveal.value = 1e5;
   }
 
+  // строка штампа: путь мелким моноширинным шрифтом и название листа
   function setCrumbs(...parts) {
-    $('#crumbs').innerHTML = parts.map((t, i) => (i === parts.length - 1 && i > 0 ? `<b>${t}</b>` : t)).join('<i>/</i>');
+    const last = parts.pop();
+    $('#crumbs').innerHTML = `<span>Мостострой · ${parts.join(' · ')}</span><b>${last}</b>`;
   }
 
   // ────────────────────────────── навигация
@@ -697,6 +690,7 @@ export function createApp(engine, { demo = false } = {}) {
     }
     $$('.screen').forEach((s) => s.classList.toggle('active', s.id === `scr-${screen}`));
     $('#head').classList.toggle('hidden', !['locations', 'library', 'theory'].includes(screen));
+    $('#tb-sheet').textContent = `${SHEET[screen] ?? '—'} / 06`;
     refreshHeader();
     if (screen !== 'build') {
       state.phase = 'setup';
@@ -823,7 +817,8 @@ export function createApp(engine, { demo = false } = {}) {
   // ────────────────────────────── локации
   function renderLocations() {
     setCrumbs('Строительство', 'Выбор локации');
-    $('#loc-list').innerHTML = LOCATIONS.map(
+    // список — ведомость: строка заголовков и графа «Поз.»
+    $('#loc-list').innerHTML = rowsHead('Поз.', 'Наименование', 'L, м · оценка') + LOCATIONS.map(
       (l, i) => `
       <div class="row ${l.id === state.locId ? 'active' : ''}" data-act="loc" data-id="${l.id}">
         <span class="row-ic">${icon(l.icon)}</span>
@@ -840,7 +835,7 @@ export function createApp(engine, { demo = false } = {}) {
 
   function renderLocDetails() {
     const l = locationById(state.locId);
-    const piers = l.maxPiers === 0 ? 'нельзя' : `до ${l.maxPiers}`;
+    const piers = l.maxPiers === 0 ? `${icon('warning')}нельзя` : `до ${l.maxPiers}`;
     $('#loc-details').innerHTML = `
       <div class="props-head">
         <div class="kicker">Условия строительства</div>
@@ -874,7 +869,7 @@ export function createApp(engine, { demo = false } = {}) {
 
   // ────────────────────────────── библиотека
   function renderLibrary() {
-    $('#lib-list').innerHTML = BRIDGES.map(
+    $('#lib-list').innerHTML = rowsHead('Поз.', 'Тип моста', 'Макс. пролёт') + BRIDGES.map(
       (b, i) => `
       <div class="row ${b.id === state.libBridge ? 'active' : ''}" data-act="lib" data-id="${b.id}">
         <span class="row-ic">${icon(b.icon)}</span>
@@ -899,12 +894,12 @@ export function createApp(engine, { demo = false } = {}) {
         <div class="kicker">Модель ${num2(i).slice(0, 2)} / ${String(BRIDGES.length).padStart(2, '0')}</div>
         <h2 class="props-title sm">${b.full}</h2>
         <div class="props-sub">${b.material}</div>
-        <div class="check-row ${state.libForces ? 'on' : ''}" data-act="lib-forces"><span class="box">${icon('check')}</span>Схема усилий</div>
+        <div class="check-row ${state.libForces ? 'on' : ''}" data-act="lib-forces"><span class="box">${icon('check')}</span>Схема усилий<span class="cr-note">слой</span></div>
         <div class="legend-in ${state.libForces ? '' : 'hidden'}" id="lib-legend">
-          <span><i class="sw" style="background:var(--compress)"></i>Сжатие</span>
-          <span><i class="sw" style="background:var(--tension)"></i>Растяжение</span>
-          <span><i class="sw" style="background:linear-gradient(90deg,var(--tension),#8c99a8,var(--compress))"></i>Изгиб</span>
-          <span><i class="sw" style="background:#8c99a8"></i>Без усилий</span>
+          <span><i class="sw c"></i>Сжатие</span>
+          <span><i class="sw t"></i>Растяжение</span>
+          <span><i class="sw b"></i>Изгиб</span>
+          <span><i class="sw n"></i>Без усилий</span>
         </div>
       </div>
       <div class="props-body">
@@ -965,7 +960,7 @@ export function createApp(engine, { demo = false } = {}) {
     setCrumbs('Теория', `Глава ${ROMAN[idx]}`);
     $('#th-article').innerHTML = `
       <div class="article-head"><div class="ch">Глава ${ROMAN[idx]}</div><h1>${t.title}</h1></div>
-      <div class="article-body">
+      <div class="article-body" style="counter-reset: chn ${idx + 1} h3">
         <div class="meta"><span>${t.minutes} мин чтения</span><span>${state.read.has(t.id) ? 'Глава изучена' : 'Ответьте на вопрос справа'}</span></div>
         <p class="lead">${t.lead}</p>${t.body}
       </div>`;
@@ -987,7 +982,7 @@ export function createApp(engine, { demo = false } = {}) {
           })
           .join('')}</div>
         <div class="quiz-res">${
-          ans === undefined ? '' : ans === q.answer ? '<span class="ok">Верно — глава засчитана</span>' : '<span class="no">Неверно — перечитайте раздел и выберите другой ответ</span>'
+          ans === undefined ? '' : ans === q.answer ? `<span class="ok">${icon('check')}Верно — глава засчитана</span>` : `<span class="no">${icon('close')}Неверно — перечитайте раздел и выберите другой ответ</span>`
         }</div>
         <div class="sec">Ключевые понятия</div>
         <div class="gloss">${GLOSSARY.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('')}</div>
@@ -1044,7 +1039,7 @@ export function createApp(engine, { demo = false } = {}) {
       })
       .join('');
     const [title, ...paras] = cat.info;
-    $('#set-info').innerHTML = `<div class="kicker">Про эту настройку</div><h3>${title}</h3>${paras.map((t) => `<p class="caps">${t}</p>`).join('')}`;
+    $('#set-info').innerHTML = `<div class="kicker">Примечание · про эту настройку</div><h3>${title}</h3>${paras.map((t) => `<p class="caps">${t}</p>`).join('')}`;
   }
 
   // ────────────────────────────── конструктор
@@ -1101,7 +1096,7 @@ export function createApp(engine, { demo = false } = {}) {
       body = `<ul class="tasks">${CALC_STEPS.map((t) => `<li class="cs ${all ? 'done' : ''}">${ck}<span>${t}</span></li>`).join('')}</ul>`;
       if (all && state.result) body += `<div class="stage-res">Итог<b class="st-${state.result.status}">${state.result.short || STATUS[state.result.status].short}</b></div>`;
     }
-    $('#stepper').innerHTML = `<div class="tab">${tab}</div><div class="cf">${body}</div>`;
+    $('#stepper').innerHTML = `<div class="tab"><i>2.</i>${tab}</div><div class="cf">${body}</div>`;
     if (state.screen === 'build') drawFrame();
   }
 
@@ -1123,7 +1118,6 @@ export function createApp(engine, { demo = false } = {}) {
     const loc = locationById(state.locId);
     const chip = (ic, k, v) => `<div class="hud-chip">${icon(ic)}<div>${k}<b>${v}</b></div></div>`;
     $('#hud-chips').innerHTML =
-      chip('span', 'Ширина', `${fmt(loc.span)} <span class="nc">м</span>`) +
       chip('wind', 'Ветер', `${fmt(loc.wind)} <span class="nc">м/с</span>`) +
       chip('quake', 'Сейсмичность', loc.seismic ? `${loc.seismic} <span class="nc">${plural(loc.seismic, BALL)}</span>` : 'нет') +
       chip('ground', 'Грунт', GROUND[loc.ground].short);
@@ -1201,7 +1195,7 @@ export function createApp(engine, { demo = false } = {}) {
         ${prop('Сейсмичность', loc.seismic ? fmt(loc.seismic) : 'нет', loc.seismic ? plural(loc.seismic, BALL) : '')}
         ${prop('Грунт', GROUND[loc.ground].short)}
         ${prop('Течение', fmtFlow(loc.flow), 'м/с')}
-        ${prop('Промежу&shy;точные опоры', loc.maxPiers ? `до ${loc.maxPiers}` : 'нельзя', '', { cls: loc.maxPiers ? '' : 'bad' })}
+        ${prop('Промежу&shy;точные опоры', loc.maxPiers ? `до ${loc.maxPiers}` : `${icon('warning')}нельзя`, '', { cls: loc.maxPiers ? '' : 'bad' })}
       </div>`;
   }
 
@@ -1389,11 +1383,11 @@ export function createApp(engine, { demo = false } = {}) {
     $('#result').innerHTML = `
       <div class="props-head">
         <div class="kicker">Результат расчёта</div>
-        <h2 class="props-title st-${res.status}">${st.short}</h2>
+        <h2 class="props-title st-${res.status}"><span class="st-tag">${icon(res.status === 'fail' ? 'close' : res.status === 'warn' ? 'warning' : 'check')}</span>${st.short}</h2>
         <div class="props-sub">${br.full}<br><b>${loc.name}</b></div>
       </div>
       <div class="sum"><div class="sum-row"><span>Проверки: ${passed} из ${n}</span><span>[${Math.round((passed / n) * 100)}%]</span></div><div class="bar"><i style="width:${(passed / n) * 100}%;background:${
-        passed === n ? 'var(--teal)' : 'var(--blue)'
+        passed === n ? 'var(--ok)' : 'var(--text-2)'
       }"></i></div></div>
       <div class="props-body">${order
         .map((c) => {
@@ -1408,14 +1402,17 @@ export function createApp(engine, { demo = false } = {}) {
     const risk = $('#risk');
     risk.className = `risk ${res.status}`;
     if (res.status === 'fail') {
-      risk.innerHTML = `<div class="tab r">Риски</div><div class="cf cf-l">
+      // замечания и заключение — как «технические требования» над штампом чертежа
+      risk.innerHTML = `<div class="cf"><div class="r-tag">${icon('close')}Замечания</div>
         <div class="r-title">${st.label}</div>
         <h4>Что происходит</h4><p>${res.verdict}</p>
         <h4>Что можно сделать</h4><ul>${advice(res, loc, br, load)
           .map((a) => `<li>${a}</li>`)
           .join('')}</ul></div>`;
     } else {
-      risk.innerHTML = `<div class="tab r">Итог</div><div class="cf cf-l">
+      risk.innerHTML = `<div class="cf"><div class="r-tag">${icon(res.status === 'ok' ? 'check' : 'warning')}Заключение</div>${
+        res.status === 'ok' ? '<div class="stamp">Принято</div>' : ''
+      }
         <div class="r-title">${st.label}</div>
         ${starsHtml(res.stars)}
         <p>${res.verdict}</p>
@@ -1425,6 +1422,7 @@ export function createApp(engine, { demo = false } = {}) {
           <div><div class="v">${formatCost(res.cost).replace(' ₽', '')}</div><div class="k">Смета, ₽</div></div>
         </div></div>`;
     }
+    markClip($('#result'));
   }
 
   function toggleStress() {

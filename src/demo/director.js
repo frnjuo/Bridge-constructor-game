@@ -15,18 +15,21 @@ const CURSOR_SVG = `<svg viewBox="0 0 32 32" width="100%" height="100%"><path d=
 // всё кликабельное в интерфейсе помечено data-act — курсор подсвечивает его так же, как :hover
 const HOVERABLE = '[data-act]';
 
-// Оформление титульного кадра в духе слайдов референса: тонкие линии рамки с изломом 45°,
-// мелкие подписи по углам и номер в скошенной плашке справа внизу
-const SLIDE_FRAME = `<svg class="tc-frame" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
-  <path d="M880 0 L908 32 H1920"/><path d="M700 0 L940 240"/><path d="M1920 300 H1600 L1550 350 V560 L1600 610 H1920"/><path d="M1814 1080 V1040 L1856 998 H1920"/>
-</svg><div class="tc-corner tl">Прототип 2.0</div><div class="tc-corner bl">2026</div><div class="tc-corner br" id="tc-num">00</div>`;
+// Титульный кадр — лист чертежа: рамка с засечками зон, штрихпунктирные оси и штамп справа внизу
+// (обозначение, год и бордовая графа «Лист» с номером кадра)
+const TICKS = [1, 2, 3, 4, 5, 6, 7].map((i) => `M${20 + i * 235} 20v10M${20 + i * 235} 1060v-10`).join('');
+const SLIDE_FRAME =
+  `<svg class="tc-frame" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true"><rect x="20" y="20" width="1880" height="1040"/><path class="tk" d="${TICKS}"/><path class="ax" d="M20 900H1900M1500 20V1060"/></svg>` +
+  `<div class="tc-corner tl"><small>Мостострой · ЭОР</small>Прототип 3.0</div><div class="tc-corner bl"><small>Год</small>2026</div><div class="tc-corner br"><small>Лист</small><b id="tc-num">00</b></div>`;
+// подзаголовок — подпись размерной линии под названием
+const dim = (t) => `<div class="dim"><s class="l"></s><s class="r"></s><b></b><b></b><span>${t}</span></div>`;
 
 export function runDemo(app, engine, { capture = false } = {}) {
   const state = { done: false, events: [] };
   const mark = (type) => state.events.push({ t: +clock.now.toFixed(3), type });
   document.body.insertAdjacentHTML(
     'beforeend',
-    `<div id="cursor">${CURSOR_SVG}</div><div id="caption"><div class="cap"><span class="num"></span><span class="txt"></span></div></div>` +
+    `<div id="cursor">${CURSOR_SVG}</div><div id="caption"><div class="cap"><span class="num"><small>Вид</small><b></b></span><span class="txt"></span></div></div>` +
       `<div id="titlecard"><div class="shade"></div>${SLIDE_FRAME}<div class="tc"></div></div>`
   );
   document.body.classList.add('demo');
@@ -108,7 +111,7 @@ export function runDemo(app, engine, { capture = false } = {}) {
       c.classList.remove('show');
       await wait(0.35);
     }
-    c.querySelector('.num').textContent = num ?? '';
+    c.querySelector('.num b').textContent = num ?? '';
     c.querySelector('.num').style.display = num ? '' : 'none';
     c.querySelector('.txt').textContent = text;
     c.classList.add('show');
@@ -138,7 +141,7 @@ export function runDemo(app, engine, { capture = false } = {}) {
   const setUi = (o) => (uiEl.style.opacity = String(o));
 
   const TITLE = (kicker, sub, extra = '') =>
-    `<div class="tc-kicker">${kicker}</div><h1 class="wordmark">Мостострой</h1><div class="tc-sub">${sub}</div>${extra}`;
+    `<div class="tc-kicker">${kicker}</div><div class="tc-head"><h1 class="wordmark">Мостострой</h1>${dim(sub)}</div>${extra}`;
 
   async function script() {
     // ── 0. Заставка

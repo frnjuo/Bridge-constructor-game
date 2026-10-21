@@ -1,7 +1,7 @@
 // Набор пиктограмм игры (версия 2, см. docs/style-guide-v2.md §6).
 //  • Интерфейсные (24×24) — линейные, обводка 1.6, скруглённые концы, без заливки.
 //  • Игровые (48×48) — заливные монохромные силуэты в currentColor с вырезами-просветами.
-//  • LOGO_MARK — белая заливная пиктограмма моста без подложки.
+//  • LOGO_MARK — заливная пиктограмма моста без подложки, цвет — currentColor.
 
 // ── Вспомогательные построители контуров (координаты в единицах сетки)
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -290,8 +290,8 @@ export function injectSprite() {
 
 // Логотип игры (знак): белая заливная пиктограмма висячего моста, без подложки
 export const LOGO_MARK = `<svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
-  <path fill="#FFFFFF" fill-rule="evenodd" d="M13 6.5 16.25 3.5 19.5 6.5V48H13zM44.5 6.5 47.75 3.5 51 6.5V48h-6.5zM14.95 11h2.6v8h-2.6zM46.45 11h2.6v8h-2.6z"/>
-  <path fill="#FFFFFF" d="M2 36h60v7H2zM2 48h60v4.5H2zM9 56.5h46V60H9z"/>
-  <path fill="none" stroke="#FFFFFF" stroke-width="4.2" stroke-linejoin="round" d="M4 37Q10.5 25 16.25 8Q32 58 47.75 8Q53.5 25 60 37"/>
-  <path fill="none" stroke="#FFFFFF" stroke-width="2.2" d="M22.3 23.5v13M27 29.5v7M32 31.5v5M37 29.5v7M41.7 23.5v13"/>
+  <path fill="currentColor" fill-rule="evenodd" d="M13 6.5 16.25 3.5 19.5 6.5V48H13zM44.5 6.5 47.75 3.5 51 6.5V48h-6.5zM14.95 11h2.6v8h-2.6zM46.45 11h2.6v8h-2.6z"/>
+  <path fill="currentColor" d="M2 36h60v7H2zM2 48h60v4.5H2zM9 56.5h46V60H9z"/>
+  <path fill="none" stroke="currentColor" stroke-width="4.2" stroke-linejoin="round" d="M4 37Q10.5 25 16.25 8Q32 58 47.75 8Q53.5 25 60 37"/>
+  <path fill="none" stroke="currentColor" stroke-width="2.2" d="M22.3 23.5v13M27 29.5v7M32 31.5v5M37 29.5v7M41.7 23.5v13"/>
 </svg>`;

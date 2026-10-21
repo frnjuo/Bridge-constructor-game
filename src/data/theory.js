@@ -15,7 +15,7 @@ const svgBeam = `
   <g stroke="currentColor" stroke-width="2.4" marker-end="url(#arD)">
     <line x1="200" y1="10" x2="200" y2="62"/><line x1="280" y1="10" x2="280" y2="62"/><line x1="360" y1="10" x2="360" y2="62"/>
   </g>
-  <text x="280" y="190" text-anchor="middle" class="d-cap">Сверху балка сжата (синий), снизу — растянута (красный)</text>
+  <text x="280" y="190" text-anchor="middle" class="d-cap">Сверху балка сжата (синий), снизу — растянута (оранжевый)</text>
   <text x="530" y="82" class="d-lbl">сжатие</text><text x="530" y="110" class="d-lbl">растяжение</text>
 </svg>`;
 

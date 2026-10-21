@@ -39,7 +39,7 @@ for (const name of Object.keys(ICONS)) {
   written.add(f);
   groups[dir].push(name);
 }
-const logoSvg = LOGO_MARK.replace('class="logo-mark"', 'xmlns="http://www.w3.org/2000/svg" width="512" height="512"').replace(' aria-hidden="true"', '');
+const logoSvg = LOGO_MARK.replace('class="logo-mark"', 'xmlns="http://www.w3.org/2000/svg" width="512" height="512"').replace(' aria-hidden="true"', '').replaceAll('currentColor', '#FFFFFF');
 fs.writeFileSync(path.join(outDir, 'logo-mark.svg'), logoSvg.trim() + '\n');
 written.add(path.join(outDir, 'logo-mark.svg'));
 
