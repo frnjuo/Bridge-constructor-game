@@ -182,10 +182,10 @@ function auditPage(minPx) {
   }
   // 3) наложения крупных блоков
   const SEL = [
-    '#loc-list', '#loc-details', '#lib-list', '#lib-details', '#th-list', '#th-article', '#th-side', '#head .wordmark', '#crumbs', '#head .logo-btn',
-    '.screen.active .foot .txt-btn', '.screen.active .view-hint', '#build-left', '#stepper', '#build-right', '#result', '#risk', '#hud-top', '.menu-tab',
-    '#hud-chips', '#ctrl', '#stress-legend', '#place-hint .t', '#caption .cap', '#toast', '.menu-kicker', '.menu-word', '.menu-list', '#scr-menu .corner',
-    '#scr-menu .corner-logo', '#set-cats', '#set-rows', '#set-info', '#settings .foot .txt-btn', '#titlecard .tc > *',
+    '#loc-list', '#loc-details', '#lib-list', '#lib-details', '#th-list', '#th-article', '#th-side', '#head', '.screen.active .foot .txt-btn',
+    '.screen.active .view-hint', '.menu-kicker', '.menu-head', '.menu-list', '#scr-menu .tblock', '#set-cats', '#set-rows', '#set-info',
+    '#settings .foot .txt-btn', '.menu-tab', '#build-left', '#stepper', '#build-right', '#result', '#risk', '#hud-top', '#hud-chips', '#ctrl',
+    '#stress-legend', '#place-hint .t', '#caption .cap', '#toast', '#titlecard .tc > *', '#titlecard .tc-corner',
   ];
   const boxes = [];
   for (const s of SEL)
