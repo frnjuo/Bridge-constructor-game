@@ -383,8 +383,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .ctrl-side b { color: var(--text); }
 .hud-btn { display: inline-flex; align-items: center; gap: .55rem; text-transform: uppercase; color: var(--text); white-space: nowrap; transition: background .2s, color .2s; }
 .hud-btn .ic { width: 1.1rem; height: 1.1rem; }
-.hud-btn.on:hover, .hud-btn.on.is-hover { background: var(--wine-hi); }
-.hud-btn.on:active, .hud-btn.on.is-press { background: var(--wine-lo); }
+/* включённый переключатель («Карта напряжений») остаётся «бумагой»: бордовый — не состояние */
+.hud-btn.on:hover, .hud-btn.on.is-hover { background: #FFFFFF; }
+.hud-btn.on:active, .hud-btn.on.is-press { background: #C4CDD8; }
 .hud-btn.primary { height: max(3.1rem, 33px); padding: 0 1.8rem; margin-left: .5rem; background: var(--text-2); font-weight: 700; font-size: var(--fs-m); letter-spacing: .12em; }
 .hud-btn.big { height: 3.3rem; min-width: 19rem; justify-content: center; margin: 0; font-size: 1.1rem; letter-spacing: .16em; }
 .hud-btn.big .ic { width: 1.3rem; height: 1.3rem; }
@@ -484,7 +485,7 @@ body:has(#scr-build.active) #sheet { opacity: 0; }
 .txt { font-family: var(--font-b); }
 .caps { font-family: var(--font-b); }
 /* ───── штамп: .foot («Назад» + действие) и #head (логотип, название, лист) */
-.foot { left: auto; right: var(--tb-r); bottom: var(--tb-r); width: 56rem; height: var(--tb-h); display: grid; grid-template-columns: 8rem 1fr 15rem; align-items: stretch; border: 2px solid var(--hair-2); background: var(--sheet); pointer-events: auto; }
+.foot { left: auto; right: var(--tb-r); bottom: var(--tb-r); width: 56rem; height: var(--tb-h); display: grid; grid-template-columns: 9.5rem 1fr 15rem; align-items: stretch; border: 2px solid var(--hair-2); background: var(--sheet); pointer-events: auto; }
 .foot .txt-btn { grid-column: 1; display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 0; border-right: 1px solid var(--hair); font: 600 1.05rem/1 var(--font-d); letter-spacing: .06em; color: var(--text); }
 .foot .txt-btn::after { left: 1rem; right: 1rem; bottom: .9rem; height: 1px; }
 .foot .txt-btn:hover, .foot .txt-btn.is-hover { background: var(--cell-2); }
@@ -492,7 +493,7 @@ body:has(#scr-build.active) #sheet { opacity: 0; }
 .foot .txt-btn.primary::before { content: none; }
 .foot .txt-btn.primary:hover, .foot .txt-btn.primary.is-hover { background: var(--wine-hi); }
 .foot .txt-btn.primary:active, .foot .txt-btn.primary.is-press { background: var(--wine-lo); opacity: 1; }
-.head { top: auto; left: auto; right: calc(var(--tb-r) + 2px + 15rem); bottom: calc(var(--tb-r) + 2px); width: calc(56rem - 4px - 23rem); height: calc(var(--tb-h) - 4px); display: grid; z-index: 2; }
+.head { top: auto; left: auto; right: calc(var(--tb-r) + 2px + 15rem); bottom: calc(var(--tb-r) + 2px); width: calc(56rem - 4px - 24.5rem); height: calc(var(--tb-h) - 4px); display: grid; z-index: 2; }
 .head .logo-btn, .head .corner-logo { position: static; grid-column: 1; width: auto; height: auto; padding: .8rem; border-right: 1px solid var(--hair); }
 .head .crumbs { position: static; grid-column: 2; align-self: stretch; font: 400 var(--fs-xs)/1.2 var(--font-m); letter-spacing: 0; color: var(--muted); border-top: 0; }
 .head .crumbs b { display: block; font: 600 1.45rem/1 var(--font-d); letter-spacing: .03em; color: var(--text); white-space: nowrap; }
@@ -720,6 +721,8 @@ body:has(#scr-build.active) #sheet { opacity: 0; }
 .hud-btn.primary, .hud-btn.primary.big { height: auto; margin: 0; padding: 0 1.4rem; background: var(--wine); border-right: 0; font: 700 1.1rem/1 var(--font-d); letter-spacing: .06em; min-width: 15rem; justify-content: space-between; }
 .hud-btn.primary:hover, .hud-btn.primary.is-hover { background: var(--wine-hi); }
 .hud-btn[disabled], .hud-btn[disabled]:hover { background: rgba(196, 212, 236, .08); color: var(--muted); }
+/* «Рассчитать» без выбранного моста — недоступна, не бордовая */
+.hud-btn.primary[disabled], .hud-btn.primary[disabled]:hover, .hud-btn.primary[disabled].is-hover, .hud-btn.primary[disabled].is-press { background: rgba(196, 212, 236, .08); color: var(--muted); cursor: default; }
 .prog { width: 26rem; padding: 0 1.1rem; display: flex; flex-direction: column; justify-content: center; }
 .prog-top { font: 600 var(--fs-s)/1 var(--font-d); letter-spacing: .04em; }
 .prog-top b { font: 500 1.1rem/1 var(--font-m); }
