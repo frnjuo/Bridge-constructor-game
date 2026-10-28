@@ -313,6 +313,43 @@ export function createApp(engine, { demo = false } = {}) {
 
   vignette = $('#vignette');
 
+  // Типографика текстов интерфейса (данные, расчёт, теория — всё, что попадает в DOM):
+  // однобуквенные слова не остаются в конце строки, тире не начинает строку, «м/с» и «кН/м» не рвутся.
+  // Элементы-кнопки на div[data-act] получают фокус с клавиатуры (Enter / пробел — как щелчок).
+  const TYPO = [
+    [/(^|[\s(«>])([А-Яа-яЁё]) (?=\S)/g, '$1$2\u00a0'],
+    [/(\S) (—|–) /g, '$1\u00a0$2 '],
+    [/([А-Яа-яЁё])\/([А-Яа-яЁё])/g, '$1/\u2060$2'],
+  ];
+  const polish = (root) => {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      let t = n.data;
+      for (const [re, rep] of TYPO) t = t.replace(re, rep);
+      t = t.replace(TYPO[0][0], TYPO[0][1]); // «и в» — два однобуквенных слова подряд
+      if (t !== n.data) n.data = t;
+    }
+    if (root.querySelectorAll)
+      for (const el of root.querySelectorAll('[data-act]:not(button):not(a):not([tabindex])')) {
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+      }
+  };
+  polish(document.body);
+  new MutationObserver((list) => {
+    for (const m of list)
+      for (const node of m.addedNodes) {
+        const root = node.nodeType === 3 ? node.parentNode : node.nodeType === 1 ? node : null;
+        if (root?.isConnected) polish(root); // узел мог быть снят до вызова наблюдателя
+      }
+  }).observe(document.body, { childList: true, subtree: true });
+  ui.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-act]:not(button):not(a)')) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+
   // ────────────────────────────── обработчики
   ui.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
@@ -321,7 +358,7 @@ export function createApp(engine, { demo = false } = {}) {
     sound('click');
     switch (d.act) {
       case 'go':
-        go(d.to);
+        go(d.to, { tab: el.classList.contains('sheet-tab') });
         break;
       case 'back':
         go(state.backTo || 'menu');
@@ -706,7 +743,8 @@ export function createApp(engine, { demo = false } = {}) {
     if (screen === 'theory' && prev === 'build' && state.phase === 'result') state.returnResult = true;
     else if (screen !== 'build') state.returnResult = false;
     state.screen = screen;
-    if (screen === 'theory' && prev !== 'theory') state.backTo = ['library', 'build', 'locations'].includes(prev) ? prev : 'menu';
+    // в теорию по закладке раздела — «Назад» ведёт в меню, как из других разделов; по ссылке «Подробнее» — обратно
+    if (screen === 'theory' && prev !== 'theory') state.backTo = !opts.tab && ['library', 'build', 'locations'].includes(prev) ? prev : 'menu';
     $('#settings').classList.remove('show');
     // смена 3D-сцены: сначала затемнение, потом новый интерфейс — иначе он мелькает поверх старой сцены
     const target = { menu: worlds.get('strait'), locations: worlds.get(state.locId), build: worlds.get(state.locId), library: showroom }[screen];
@@ -847,7 +885,7 @@ export function createApp(engine, { demo = false } = {}) {
   function renderMenu() {
     const done = Object.keys(state.progress).length;
     const sep = '<span class="sep">/</span>';
-    $('#menu-stats').innerHTML = `${rank()}${sep}Звёзды <b>${totalStars()}/${LOCATIONS.length * 3}</b>${sep}Локации <b>${done}/${LOCATIONS.length}</b>${sep}Теория <b>${state.read.size}/${THEORY.length}</b>`;
+    $('#menu-stats').innerHTML = `<span class="nw">${rank()}</span>${sep}<span class="nw">Звёзды <b>${totalStars()}/${LOCATIONS.length * 3}</b></span>${sep}<span class="nw">Локации <b>${done}/${LOCATIONS.length}</b></span>${sep}<span class="nw">Теория <b>${state.read.size}/${THEORY.length}</b></span>`;
   }
 
   // ────────────────────────────── локации
@@ -1460,7 +1498,6 @@ export function createApp(engine, { demo = false } = {}) {
       // замечания и заключение — как «технические требования» над штампом чертежа
       risk.innerHTML = `<div class="cf"><div class="r-tag">${icon('close')}Замечания</div>
         <div class="r-title">${st.label}</div>
-        <h4>Что происходит</h4><p>${res.verdict}</p>
         <h4>Что можно сделать</h4><ul>${advice(res, loc, br, load)
           .map((a) => `<li>${a}</li>`)
           .join('')}</ul></div>`;

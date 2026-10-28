@@ -563,7 +563,7 @@ function canalDecor(ctx) {
     scene.add(e);
   }
   // прогулочный катер
-  const boatMat = propMat({ vertexColors: true, clippingPlanes: clip });
+  const boatMat = propMat({ vertexColors: true, clippingPlanes: clip, clipShadows: true });
   const boat = new THREE.Mesh(
     blocks([
       { w: 4.2, h: 1.1, d: 15, y: 0.25, c: COL.light },
@@ -620,7 +620,7 @@ function straitDecor(ctx) {
   lamp.position.set(lx, ly + 25.4, lz);
   scene.add(lamp);
   // суда — блоки-силуэты
-  const shipMat = propMat({ vertexColors: true, clippingPlanes: clip });
+  const shipMat = propMat({ vertexColors: true, clippingPlanes: clip, clipShadows: true });
   const ship = (len, cargo) => {
     const b = len * 0.16;
     const parts = [
@@ -664,6 +664,14 @@ function valleyDecor(ctx) {
     const r = Math.max(w, d) * 0.75;
     if (F.at(x + r, z + r) !== y || F.at(x - r, z - r) !== y || F.at(x + r, z - r) !== y || F.at(x - r, z + r) !== y) continue;
     if (bodies.some((b) => Math.hypot(b.x - x, b.z - z) < 15)) continue;
+    // не между камерой конструктора и мостом: луч камеры продлён за её точку (ракурс расчёта отъезжает дальше)
+    if (ctx.avoid) {
+      const [c, t] = ctx.avoid;
+      const far = { x: t.x + (c.x - t.x) * 1.9, z: t.z + (c.z - t.z) * 1.9 };
+      if (segDist(x, z, t, far) < r + 14) continue;
+      // и не у самой камеры (камера конструктора — примерно в 1,4 раза дальше камеры макета)
+      if (Math.hypot(x - (t.x + (c.x - t.x) * 1.42), z - (t.z + (c.z - t.z) * 1.42)) < 120) continue;
+    }
     const ry = (rnd() - 0.5) * 0.5 + (rnd() > 0.5 ? Math.PI / 2 : 0);
     const k = 0.9 + rnd() * 0.2;
     bodies.push({ x, y, z, sx: w, sy: 4, sz: d, ry, c: new THREE.Color(COL.light).multiplyScalar(0.5 * k) });
@@ -874,7 +882,10 @@ export function createLocationWorld(loc, renderer) {
   // рельеф: гладкая функция + коридор подъезда, выровненный к отметке проезда
   const base = makeBase(sc.kind, S, bankY);
   const Wc = W / 2 + 3.5;
-  const roadTarget = (x) => lerp(D - 0.45, Math.max(1.2, base(x, 0)) - 0.3, sstep(half + 28, half + 140, Math.abs(x)));
+  // подъезд держит отметку проезда, пока над ним может идти настил моста (боковые пролёты вантового
+  // и висячего, анкерные плечи консольного — до ≈ 0,36 S за устоем), и лишь затем спускается к рельефу
+  const flat = half + Math.max(28, S * 0.36 + 4);
+  const roadTarget = (x) => lerp(D - 0.45, Math.max(1.2, base(x, 0)) - 0.3, sstep(flat, flat + 112, Math.abs(x)));
   const smooth = (x, z) => {
     let y = base(x, z);
     const ax = Math.abs(x);
@@ -993,7 +1004,7 @@ export function createLocationWorld(loc, renderer) {
       bridge?.setSurface(kind);
     },
     surfaceAt(x) {
-      if (Math.abs(x) <= S / 2 + 1) return bridge ? bridge.surfaceY(x) - deflectAt(x) : D;
+      if (Math.abs(x) <= (bridge?.deckEnd ?? S / 2 + 1)) return bridge ? bridge.surfaceY(x) - deflectAt(x) : D;
       return roadY(x) - 0.08;
     },
     startTraffic(kind) {

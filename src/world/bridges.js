@@ -88,7 +88,7 @@ function makeMats(color, kind = 'steel') {
     road: bridgeMaterial({ color: 0xffffff, roughness: 0.9, map: roadMap, role: 'b', sb: 0.25, sp: 0.75, halfH: 0.3 }),
     slab: bridgeMaterial({ color: 0xb8b3a9, roughness: 0.85, map: conc, role: 'b', sb: 0.25, sp: 0.75, halfH: 0.35 }),
     curb: bridgeMaterial({ color: 0x9a968e, roughness: 0.8, map: conc, role: 'n' }),
-    rail: bridgeMaterial({ color: 0xd8dde2, metalness: 0.7, roughness: 0.35, role: 'n' }),
+    rail: bridgeMaterial({ color: 0xd8dde2, metalness: 0.5, roughness: 0.55, role: 'n' }),
     concrete: bridgeMaterial({ color: 0xbdb8ae, roughness: 0.88, map: conc, role: 'c', sb: 0.5, sp: 0.5 }),
     comp: (sb = 0.6, sp = 0.6) => bridgeMaterial({ ...base, role: 'c', sb, sp }),
     tens: (sb = 0.6, sp = 0.6, c = color) => bridgeMaterial({ ...base, color: c, role: 't', sb, sp }),
@@ -175,6 +175,8 @@ function buildBeam(ctx) {
   const { S, D, W, spans: n } = ctx;
   const g = new THREE.Group();
   const mats = makeMats(ctx.color, 'concrete');
+  // плита работает вместе с балками как верхний пояс — в схеме усилий она сжата, а не изгибается отдельно
+  mats.slab = bridgeMaterial({ color: 0xb8b3a9, roughness: 0.85, map: concreteTexture(), role: 'c', sb: 0.25, sp: 0.75 });
   const Ls = S / n;
   const h = clamp(Ls * 0.06, 1.1, 3.4);
   const girderTop = D - 0.8;
@@ -379,7 +381,7 @@ function buildCantilever(ctx) {
   const mats = makeMats(ctx.color, 'steel');
   const A = S * 0.26;
   const C = S * 0.3;
-  const hMin = clamp(S * 0.05, 3.5, 9);
+  const hMin = clamp(S * 0.05, 6.5, 9); // габарит над проездом: грузовик 3,7 м, поезд 4,3 м
   const hMax = clamp(S * 0.2, 10, 48);
   const xEnd = S / 2 + A;
   const H = (x) => {
@@ -423,7 +425,7 @@ function buildCantilever(ctx) {
     block(g, xe - 2.5, xe + 2.5, ctx.bankY - 12, yB - 0.9, -W / 2 - 1.5, W / 2 + 1.5, mats.concrete);
   }
   deck(g, mats, -xEnd, xEnd, D, W);
-  return { group: g, mats, spans: 1 };
+  return { group: g, mats, spans: 1, deckEnd: xEnd };
 }
 
 // ───────────────────────────── Вантовый
@@ -457,8 +459,8 @@ function buildCable(ctx) {
       const xm = xp - (s * (P - 4) * k) / Nc;
       const xb = xp + (s * (side - 3) * k) / Nc;
       for (const z of [-1, 1]) {
-        rod(g, v3(xp, ya, z * 0.35), v3(xm, D + 0.1, z * (W / 2 + 0.1)), 0.11, cableMat);
-        rod(g, v3(xp, ya, z * 0.35), v3(xb, D + 0.1, z * (W / 2 + 0.1)), 0.11, cableMat);
+        rod(g, v3(xp, ya, z * 0.35), v3(xm, D + 0.1, z * (W / 2 + 0.4)), 0.11, cableMat);
+        rod(g, v3(xp, ya, z * 0.35), v3(xb, D + 0.1, z * (W / 2 + 0.4)), 0.11, cableMat);
       }
     }
     for (const f of [0.55, 1.0]) {
@@ -467,7 +469,7 @@ function buildCable(ctx) {
     }
   }
   deck(g, mats, -P - side, P + side, D, W);
-  return { group: g, mats, spans: 1 };
+  return { group: g, mats, spans: 1, deckEnd: P + side };
 }
 
 // ───────────────────────────── Висячий
@@ -491,8 +493,11 @@ function buildSuspension(ctx) {
     for (const f of [0.98, 0.7, 0.42]) member(g, v3(xp, D + Ht * f, -zc), v3(xp, D + Ht * f, zc), lw * 0.8, lw * 0.9, tw);
     member(g, v3(xp, D - 2.6, -zc), v3(xp, D - 2.6, zc), lw * 0.8, 1.4, tw);
     block(g, xp - lw, xp + lw, yTop + 1.6, yTop + 2.4, -zc - lw * 0.6, zc + lw * 0.6, mats.neutral());
+    // анкерная опора: массив под проезжей частью и две стенки по бокам — проезд между ними свободен,
+    // кабели (z = ±zc) заходят в стенки
     const xa = s * (P + A);
-    block(g, xa - 6, xa + 6, ctx.bankY - 10, D + 3, -zc - 3, zc + 3, mats.concrete);
+    block(g, xa - 6, xa + 6, ctx.bankY - 10, D - 1.0, -zc - 3, zc + 3, mats.concrete);
+    for (const zs of [-1, 1]) block(g, xa - 6, xa + 6, D - 1.0, D + 3, zs > 0 ? W / 2 + 0.4 : -zc - 3, zs > 0 ? zc + 3 : -W / 2 - 0.4, mats.concrete);
   }
   const cableMat = mats.tens(0.95, 0.6);
   const hangMat = mats.cable(0.6, 0.6);
@@ -517,15 +522,16 @@ function buildSuspension(ctx) {
   const nh = clamp(Math.round(S / 5), 16, 60);
   for (let i = 1; i < nh; i++) {
     const x = -P + (S * i) / nh;
-    for (const z of [-zc, zc]) rod(g, v3(x, cy(x), z), v3(x, D + 0.1, z), 0.06, hangMat);
+    for (const z of [-zc, zc]) rod(g, v3(x, cy(x), z), v3(x, D - 0.9, z - Math.sign(z) * 0.3), 0.06, hangMat);
   }
   // балка жёсткости (ферма под проезжей частью)
   const hS = clamp(S * 0.012, 1.4, 3.2);
-  const chord = mats.bend(hS / 2, 0.3, 0.7);
+  const chordTop = mats.comp(0.3, 0.7);
+  const chordBot = mats.tens(0.3, 0.7);
   const diag = mats.tens(0.6, 0.4);
   for (const z of [-zc + 0.3, zc - 0.3]) {
-    member(g, v3(-P - A * 0.9, D - 0.8 - hS, z), v3(P + A * 0.9, D - 0.8 - hS, z), 0.4, 0.4, chord, 260);
-    member(g, v3(-P - A * 0.9, D - 0.9, z), v3(P + A * 0.9, D - 0.9, z), 0.4, 0.4, chord, 260);
+    member(g, v3(-P - A * 0.9, D - 0.8 - hS, z), v3(P + A * 0.9, D - 0.8 - hS, z), 0.4, 0.4, chordBot, 260);
+    member(g, v3(-P - A * 0.9, D - 0.9, z), v3(P + A * 0.9, D - 0.9, z), 0.4, 0.4, chordTop, 260);
     const nd = Math.round((S + A * 1.8) / (hS * 1.4));
     for (let i = 0; i < nd; i++) {
       const xa = -P - A * 0.9 + ((S + A * 1.8) * i) / nd;
@@ -535,7 +541,7 @@ function buildSuspension(ctx) {
     }
   }
   deck(g, mats, -P - A * 0.9, P + A * 0.9, D, W);
-  return { group: g, mats, spans: 1 };
+  return { group: g, mats, spans: 1, deckEnd: P + A * 0.9 };
 }
 
 // ───────────────────────────── Рамный (балка жёстко связана с наклонными стойками)
@@ -700,12 +706,22 @@ function buildPontoon(ctx) {
   const N = Math.max(3, Math.round((x1 - x0) / L));
   const hullMat = bridgeMaterial({ color: ctx.color, metalness: 0.4, roughness: 0.5, role: 'c', sb: 0.5, sp: 0.5 });
   const pl = (x1 - x0) / N;
+  // отметка настила над каждым понтоном: на воде — top, а там, где под понтоном суша
+  // (мост поставили не на ту местность), понтон лежит на грунте и настил поднимается вместе с ним
+  const lvl = [];
   for (let i = 0; i < N; i++) {
     const xa = x0 + i * pl + 0.2;
     const xb = x0 + (i + 1) * pl - 0.2;
-    block(g, xa, xb, wy - 1.1, top - 0.6, -W / 2 - 0.8, W / 2 + 0.8, hullMat, 4);
-    block(g, xa + 0.4, xb - 0.4, top - 0.65, top - 0.55, -W / 2 - 0.6, W / 2 + 0.6, mats.rail);
-    if (i % 2 === 0) {
+    let gmax = -Infinity;
+    if (ctx.heightAt)
+      for (let a = 0; a <= 4; a++)
+        for (let b = 0; b <= 2; b++) gmax = Math.max(gmax, ctx.heightAt(xa + ((xb - xa) * a) / 4, (W / 2 + 0.8) * (b - 1)));
+    const bottom = gmax > wy - 0.2 ? gmax + 0.05 : wy - 1.1; // на мелководье понтон ещё на плаву
+    const t = bottom + (top - (wy - 1.1));
+    lvl.push(t);
+    block(g, xa, xb, bottom, t - 0.6, -W / 2 - 0.8, W / 2 + 0.8, hullMat, 4);
+    block(g, xa + 0.4, xb - 0.4, t - 0.65, t - 0.55, -W / 2 - 0.6, W / 2 + 0.6, mats.rail);
+    if (i % 2 === 0 && bottom <= wy - 1.1) {
       // якорные цепи — к дну, но не глубже 9 м и не сквозь рельеф
       for (const z of [-1, 1]) {
         const xe = (xa + xb) / 2 + 3;
@@ -715,22 +731,26 @@ function buildPontoon(ctx) {
       }
     }
   }
-  deck(g, mats, x0, x1, top, W);
-  const rampY = (ax) => top + (drop * (ax - (S / 2 - ramp))) / (ramp + 1);
+  const flat = lvl.every((t) => t === top);
+  if (flat) deck(g, mats, x0, x1, top, W);
+  else for (let i = 0; i < N; i++) deck(g, mats, x0 + i * pl, x0 + (i + 1) * pl, lvl[i], W);
+  const endY = (s) => (s < 0 ? lvl[0] : lvl[N - 1]);
+  const rampY = (ax, s) => endY(s) + ((D - endY(s)) * (ax - (S / 2 - ramp))) / (ramp + 1);
   for (const s of [-1, 1]) {
+    const ty = endY(s);
     const a = v3(s * (S / 2 + 1), D - 0.45, 0);
-    const b = v3(s * (S / 2 - ramp), top - 0.45, 0);
+    const b = v3(s * (S / 2 - ramp), ty - 0.45, 0);
     member(g, a, b, W, 0.7, mats.slab, 6);
     const ra = v3(s * (S / 2 + 1), D - 0.07, 0);
-    const rb = v3(s * (S / 2 - ramp), top - 0.07, 0);
+    const rb = v3(s * (S / 2 - ramp), ty - 0.07, 0);
     member(g, ra, rb, W - 2.2, 0.02, mats.road, 6);
-    for (const z of [-1, 1]) member(g, v3(ra.x, D + 1.3, z * (W / 2 - 0.1)), v3(rb.x, top + 1.3, z * (W / 2 - 0.1)), 0.1, 0.1, mats.rail);
+    for (const z of [-1, 1]) member(g, v3(ra.x, D + 1.3, z * (W / 2 - 0.1)), v3(rb.x, ty + 1.3, z * (W / 2 - 0.1)), 0.1, 0.1, mats.rail);
     // стойки под длинным съездом
     const n = Math.floor(ramp / 12);
     for (let i = 1; i <= n; i++) {
       const ax = S / 2 - ramp + (ramp * i) / (n + 1);
       const yb = Math.max(footing(ctx, s * ax, 0.5, -W * 0.3, W * 0.3), wy - 1) - 1;
-      const yt = rampY(ax) - 0.8;
+      const yt = rampY(ax, s) - 0.8;
       if (yt - yb > 2) pier(g, mats.concrete, mats.concrete, s * ax, yb, yt, W, 0.5);
     }
   }
@@ -738,8 +758,8 @@ function buildPontoon(ctx) {
   const surfaceY = (x) => {
     const ax = Math.abs(x);
     if (ax >= S / 2 + 1) return D;
-    if (ax <= S / 2 - ramp) return top;
-    return rampY(ax);
+    if (ax > S / 2 - ramp) return rampY(ax, Math.sign(x));
+    return lvl[clamp(Math.floor((x - x0) / pl), 0, N - 1)];
   };
   return { group: g, mats, spans: 1, surfaceY, spanA: x0, spanB: x1 };
 }
@@ -764,6 +784,7 @@ export function buildBridge(type, ctx) {
   const res = BUILDERS[type]({ spans: 1, bankY: ctx.D - 2, waterY: 0, ...ctx });
   const D = ctx.D;
   res.type = type;
+  res.deckEnd ??= ctx.S / 2 + 1; // где кончается проезжая часть моста (дальше — подъезд)
   res.spanA ??= -ctx.S / 2;
   res.spanB ??= ctx.S / 2;
   res.surfaceY ??= () => D;

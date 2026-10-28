@@ -67,13 +67,15 @@ export function createShowroom(renderer) {
   let bridge = null;
   let D = 12;
 
-  function buildPods(deck) {
-    // подиумы пересоздаются под высоту проезда модели: прежние геометрии освобождаются
+  // подиумы пересоздаются под высоту проезда модели: прежние геометрии освобождаются.
+  // Верх подиума на 5 см ниже устоя, дорога начинается там, где кончается настил моста, и чуть уже его —
+  // так совпадающие грани не мерцают
+  function buildPods(deck, deckEnd) {
     pods.traverse((o) => o.geometry?.dispose());
     pods.clear();
     for (const s of [-1, 1]) {
       const len = 70;
-      const top = deck - 0.8;
+      const top = deck - 0.85;
       const m = new THREE.Mesh(new THREE.BoxGeometry(len, top + 0.6, 70), podMat);
       m.position.set(s * (S / 2 + len / 2), (top - 0.6) / 2, 0);
       m.receiveShadow = m.castShadow = true;
@@ -81,8 +83,10 @@ export function createShowroom(renderer) {
       const edge = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 70), edgeMat);
       edge.position.set(s * (S / 2), top + 0.05, 0);
       pods.add(edge);
-      const road = new THREE.Mesh(new THREE.BoxGeometry(len - 2, 0.7, W), roadMat);
-      road.position.set(s * (S / 2 + len / 2 + 1), deck - 0.4, 0);
+      const r0 = deckEnd - 0.05;
+      const r1 = S / 2 + len;
+      const road = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0, 0.7, W - 0.1), roadMat);
+      road.position.set((s * (r0 + r1)) / 2, deck - 0.47, 0);
       road.receiveShadow = true;
       pods.add(road);
     }
@@ -108,8 +112,8 @@ export function createShowroom(renderer) {
         bridge.dispose();
       }
       D = DECK[type];
-      buildPods(D);
       bridge = buildBridge(type, showroomCtx(type, color));
+      buildPods(D, bridge.deckEnd);
       slot.add(bridge.group);
       this.applySpan();
       return bridge;
