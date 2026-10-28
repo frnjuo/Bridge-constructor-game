@@ -622,6 +622,8 @@ function buildBascule(ctx) {
     const xp = sd < 0 ? xm0 : xm1;
     const py = top - hP * 0.5;
     const pivot = new THREE.Group();
+    pivot.name = sd < 0 ? 'Крыло левое' : 'Крыло правое';
+    pivot.userData.part = true; // подвижная часть: при экспорте сохраняется отдельным узлом с осью вращения
     pivot.position.set(xp, py, 0);
     const leaf = new THREE.Group();
     leaf.position.set(-xp, -py, 0);

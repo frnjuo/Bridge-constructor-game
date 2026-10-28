@@ -19,6 +19,7 @@
 | Презентационный видеоролик с геймплеем (1920×1080, 25 к/с, со звуком) | [`media/video/mostostroy-presentation.mp4`](media/video/mostostroy-presentation.mp4) |
 | Скриншоты интерфейса (17 шт., 1920×1080) | [`media/screenshots/`](media/screenshots) |
 | Иконки игры (SVG + PNG) и обзорный лист | [`assets/icons/`](assets/icons), [`media/icons-sheet.png`](media/icons-sheet.png) |
+| Файл Blender со всеми 10 моделями мостов (без окружения) | [`media/blender/mostostroy-bridges.blend`](media/blender/mostostroy-bridges.blend), [описание](media/blender/README.md) |
 | Интерактивный прототип (работает в браузере) | [`index.html`](index.html) |
 | Проектный документ игры: концепция, механика, расчётная модель, интерфейс | [`docs/game-design.md`](docs/game-design.md) |
 | Руководство по стилю версии 3 | [`docs/style-guide-v3.md`](docs/style-guide-v3.md) |
@@ -99,6 +100,7 @@ npm run screenshots       # media/screenshots/*.png (Playwright + Chromium)
 npm run icons             # assets/icons/**/*.svg|png + media/icons-sheet.png
 npm run video             # media/video/mostostroy-presentation.mp4 (нужен ffmpeg)
 node tools/preview.mjs --out <папка> [--audit] menu build:gorge:arch:result:trucks   # быстрые превью-кадры
+npm run blender:glb -- /tmp/glb && python tools/blender/build_blend.py /tmp/glb media/blender/mostostroy-bridges.blend  # нужен bpy 4.2
 ```
 
 Для инструментов нужен Playwright с Chromium (`npm i -D playwright && npx playwright install chromium`)
@@ -129,11 +131,11 @@ src/
   ui/app.js              экраны и логика интерфейса
   ui/icons.js            набор иконок и логотип
   demo/director.js       сценарий презентационного ролика
-tools/                   скриншоты, превью, видео, иконки, саундтрек
+tools/                   скриншоты, превью, видео, иконки, саундтрек; tools/blender — экспорт моделей в Blender
 docs/                    проектный документ и руководство по стилю
 versions/v2-blue-hud     играбельная копия синей версии 2.0
 versions/v1-realistic    играбельная копия версии 1.0
-media/                   готовые материалы: видео, скриншоты, лист иконок
+media/                   готовые материалы: видео, скриншоты, лист иконок, файл Blender
 ```
 
 ## Скриншоты

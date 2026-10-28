@@ -8,6 +8,14 @@ import { studioSky, SKY } from './locationScene.js';
 
 const DECK = { beam: 12, truss: 10, frame: 22, arch: 24, tiedarch: 10, cantilever: 12, cable: 14, suspension: 14, bascule: 8, pontoon: 2.4 };
 const SPANS = { beam: 2 };
+const S = 90;
+const W = 9;
+
+// параметры модели на подиуме библиотеки (их же использует экспорт в Blender — tools/blender)
+export function showroomCtx(type, color) {
+  const D = DECK[type];
+  return { S, D, W, spans: SPANS[type] || 1, groundAt: () => 0, waterY: 0.4, bankY: D - 0.8, color, showroom: true };
+}
 
 export function createShowroom(renderer) {
   const scene = new THREE.Scene();
@@ -44,8 +52,6 @@ export function createShowroom(renderer) {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const S = 90;
-  const W = 9;
   const podMat = new THREE.MeshStandardMaterial({ color: 0x1b2b40, roughness: 0.6, metalness: 0.25 });
   const edgeMat = new THREE.MeshStandardMaterial({ color: 0x2aa1ff, emissive: 0x2aa1ff, emissiveIntensity: 0.7 });
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x061a30, roughness: 0.8, metalness: 0.0 });
@@ -103,7 +109,7 @@ export function createShowroom(renderer) {
       }
       D = DECK[type];
       buildPods(D);
-      bridge = buildBridge(type, { S, D, W, spans: SPANS[type] || 1, groundAt: () => 0, waterY: 0.4, bankY: D - 0.8, color, showroom: true });
+      bridge = buildBridge(type, showroomCtx(type, color));
       slot.add(bridge.group);
       this.applySpan();
       return bridge;
