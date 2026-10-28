@@ -112,6 +112,22 @@ await app(() => { window.MOSTOSTROY.app.go('locations'); window.MOSTOSTROY.app.o
 await adv(2.5);
 await shot('17-settings');
 
+// новые типы: разводной (крылья разведены), арка с затяжкой со схемой усилий, разводной мост в канале
+await app(() => { document.querySelector('[data-act="settings-close"]').click(); const a = window.MOSTOSTROY.app; a.go('library'); a.selectLibBridge('bascule'); });
+await adv(3);
+await shot('18-library-bascule');
+await app(() => { const a = window.MOSTOSTROY.app; a.selectLibBridge('tiedarch'); a.toggleForces(); });
+await adv(2.5);
+await shot('19-library-tiedarch-forces');
+await app(() => window.MOSTOSTROY.app.toggleForces());
+await app(() => { const a = window.MOSTOSTROY.app; a.state.locId = 'canal'; a.state.bridgeId = null; a.go('build', { force: true }); });
+await adv(2.5);
+await app(() => { const a = window.MOSTOSTROY.app; a.chooseBridge('bascule'); a.chooseLoad('cars'); a.setIntensity('mid'); });
+await adv(2.2);
+await app(() => window.MOSTOSTROY.app.runCalc());
+await adv(11);
+await shot('20-canal-bascule-success');
+
 await browser.close();
 if (errors.length) {
   console.log('Ошибки на странице:\n' + [...new Set(errors)].join('\n'));

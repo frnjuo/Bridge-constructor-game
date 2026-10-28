@@ -17,7 +17,7 @@
 | Материал | Где лежит |
 |---|---|
 | Презентационный видеоролик с геймплеем (1920×1080, 25 к/с, со звуком) | [`media/video/mostostroy-presentation.mp4`](media/video/mostostroy-presentation.mp4) |
-| Скриншоты интерфейса (17 шт., 1920×1080) | [`media/screenshots/`](media/screenshots) |
+| Скриншоты интерфейса (20 шт., 1920×1080) | [`media/screenshots/`](media/screenshots) |
 | Иконки игры (SVG + PNG) и обзорный лист | [`assets/icons/`](assets/icons), [`media/icons-sheet.png`](media/icons-sheet.png) |
 | Файл Blender со всеми 10 моделями мостов (без окружения) | [`media/blender/mostostroy-bridges.blend`](media/blender/mostostroy-bridges.blend), [описание](media/blender/README.md) |
 | Интерактивный прототип (работает в браузере) | [`index.html`](index.html) |
@@ -147,6 +147,7 @@ media/                   готовые материалы: видео, скри
 | ![](media/screenshots/09-build-beam-setup.png) Конструктор | ![](media/screenshots/11-calculation-load-test.png) Расчёт и испытание |
 | ![](media/screenshots/12-result-fail-red-glow.png) Отказ — красное свечение | ![](media/screenshots/13-result-success-green.png) Успех |
 | ![](media/screenshots/14-stress-map.png) Карта напряжений | ![](media/screenshots/15-valley-railway-truss.png) Железнодорожный виадук |
+| ![](media/screenshots/18-library-bascule.png) Разводной мост в библиотеке | ![](media/screenshots/20-canal-bascule-success.png) Разводной мост в городском канале |
 
 ![Иконки](media/icons-sheet.png)
 
