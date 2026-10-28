@@ -20,7 +20,7 @@ const HOVERABLE = '[data-act]';
 const TICKS = [1, 2, 3, 4, 5, 6, 7].map((i) => `M${20 + i * 235} 20v10M${20 + i * 235} 1060v-10`).join('');
 const SLIDE_FRAME =
   `<svg class="tc-frame" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true"><rect x="20" y="20" width="1880" height="1040"/><path class="tk" d="${TICKS}"/><path class="ax" d="M20 900H1900M1500 20V1060"/></svg>` +
-  `<div class="tc-corner tl"><small>Мостострой · ЭОР</small>Прототип 3.0</div><div class="tc-corner bl"><small>Год</small>2026</div><div class="tc-corner br"><small>Лист</small><b id="tc-num">00</b></div>`;
+  `<div class="tc-corner tl"><small>Электронный образовательный ресурс</small>Мостострой</div><div class="tc-corner bl"><small>Год</small>2026</div><div class="tc-corner br"><small>Лист</small><b id="tc-num">00</b></div>`;
 // подзаголовок — подпись размерной линии под названием
 const dim = (t) => `<div class="dim"><s class="l"></s><s class="r"></s><b></b><b></b><span>${t}</span></div>`;
 

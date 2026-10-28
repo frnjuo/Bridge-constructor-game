@@ -105,7 +105,7 @@ const SETTINGS = [
     rows: [
       { k: 'Аудитория', type: 'text', v: '7–11 классы, вузы' },
       { k: 'Язык', type: 'text', v: 'Русский' },
-      { k: 'Версия', type: 'text', v: 'Прототип 3.0' },
+      { k: 'Версия', type: 'text', v: '3.0' },
     ],
     info: ['Мостострой', 'Электронный образовательный ресурс для учащихся 7–11 классов и студентов строительных специальностей.', 'Расчёт — упрощённая учебная модель.'],
   },
@@ -221,13 +221,13 @@ export function createApp(engine, { demo = false } = {}) {
         <div class="menu-kicker">Электронный образовательный ресурс</div>
         <div class="menu-head"><div class="wordmark menu-word">Мостострой</div>${dimLine('3D-симулятор инженера-мостостроителя')}</div>
         <nav class="menu-list">
-          <button class="menu-item primary" data-act="go" data-to="locations">Строительство<span class="mi-note">${LOCATIONS.length} локаций</span></button>
-          <button class="menu-item" data-act="go" data-to="library">Библиотека мостов<span class="mi-note">${BRIDGES.length} моделей</span></button>
-          <button class="menu-item" data-act="go" data-to="theory">Теория<span class="mi-note">${THEORY.length} глав</span></button>
+          <button class="menu-item" data-act="go" data-to="locations">Строительство<span class="mi-note">${LOCATIONS.length} ${plural(LOCATIONS.length, ['локация', 'локации', 'локаций'])}</span></button>
+          <button class="menu-item" data-act="go" data-to="library">Библиотека мостов<span class="mi-note">${BRIDGES.length} ${plural(BRIDGES.length, ['модель', 'модели', 'моделей'])}</span></button>
+          <button class="menu-item" data-act="go" data-to="theory">Теория<span class="mi-note">${THEORY.length} ${plural(THEORY.length, ['глава', 'главы', 'глав'])}</span></button>
           <button class="menu-item" data-act="settings">Настройки<span class="mi-note">—</span></button>
         </nav>
       </div>
-      <div class="tblock tb-menu"><div class="corner-logo">${LOGO_MARK}</div><div class="corner bl" id="menu-stats"></div><div class="corner br">Прототип <b>3.0</b></div></div>
+      <div class="tblock tb-menu"><div class="corner-logo">${LOGO_MARK}</div><div class="corner bl" id="menu-stats"></div></div>
     </div>
 
     <div class="screen" id="scr-locations">
@@ -270,6 +270,14 @@ export function createApp(engine, { demo = false } = {}) {
       <div class="legend hidden" id="stress-legend"><span>Низкие</span><i class="ramp"></i><span>Предельные напряжения</span></div>
       <div class="ctrl" id="ctrl"></div>
     </div>
+
+    <nav class="tabs hidden" id="tabs" aria-label="Разделы">${[
+      ['locations', 'Строительство'],
+      ['library', 'Библиотека мостов'],
+      ['theory', 'Теория'],
+    ]
+      .map(([to, t]) => `<button class="sheet-tab" data-act="go" data-to="${to}"><i>${SHEET[to]}</i><span>${t}</span></button>`)
+      .join('')}</nav>
 
     <header class="head hidden" id="head">
       <button class="logo-btn" data-act="go" data-to="menu" title="Главное меню">${LOGO_MARK}</button>
@@ -690,6 +698,9 @@ export function createApp(engine, { demo = false } = {}) {
     }
     $$('.screen').forEach((s) => s.classList.toggle('active', s.id === `scr-${screen}`));
     $('#head').classList.toggle('hidden', !['locations', 'library', 'theory'].includes(screen));
+    // закладки разделов: переход между строительством, библиотекой и теорией без главного меню
+    $('#tabs').classList.toggle('hidden', !['locations', 'library', 'theory'].includes(screen));
+    $$('#tabs .sheet-tab').forEach((b) => b.classList.toggle('active', b.dataset.to === screen));
     $('#tb-sheet').textContent = `${SHEET[screen] ?? '—'} / 06`;
     refreshHeader();
     if (screen !== 'build') {

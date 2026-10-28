@@ -83,6 +83,7 @@
   --tb-h: 5.6rem;
   --tb-r: 1.25rem;
   --gut: 3.5rem;
+  --top: 5.4rem;
   --grid-paper: linear-gradient(rgba(196,212,236,.045) 1px, transparent 1px) 0 0 / .625rem .625rem,
     linear-gradient(90deg, rgba(196,212,236,.045) 1px, transparent 1px) 0 0 / .625rem .625rem,
     linear-gradient(rgba(196,212,236,.07) 1px, transparent 1px) 0 0 / 3.125rem 3.125rem,
@@ -153,7 +154,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .menu-item { text-transform: uppercase; color: var(--text); white-space: nowrap; transition: background .18s, color .18s; }
 .corner { position: absolute; bottom: 2rem; font: 400 var(--fs-s)/1 var(--font-d); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); white-space: nowrap; transition: opacity .5s; }
 .corner.bl { left: 2.5rem; }
-.corner.br { right: 2.5rem; }
 .corner b { font-weight: 400; color: var(--text-2); }
 .corner .sep { margin: 0 .9em; opacity: .5; }
 #scr-menu:not(.active) .corner, #scr-menu:not(.active) .corner-logo { opacity: 0; }
@@ -498,10 +498,10 @@ body:has(#scr-build.active) #sheet { opacity: 0; }
 .head .crumbs { position: static; grid-column: 2; align-self: stretch; font: 400 var(--fs-xs)/1.2 var(--font-m); letter-spacing: 0; color: var(--muted); border-top: 0; }
 .head .crumbs b { display: block; font: 600 1.45rem/1 var(--font-d); letter-spacing: .03em; color: var(--text); white-space: nowrap; }
 /* ───── экраны: верх свободен, панели внутри рамки, низ занят штампом */
-.side-l, .side-r { top: var(--gut); bottom: calc(var(--tb-r) + var(--tb-h) + 1.25rem); }
+.side-l, .side-r { top: var(--top); bottom: calc(var(--tb-r) + var(--tb-h) + 1.25rem); }
 .side-l { left: var(--gut); width: 31rem; }
 .side-r { right: var(--gut); width: 26rem; }
-#loc-details, #lib-details { max-height: calc(100% - var(--gut) - var(--tb-r) - var(--tb-h) - 1.25rem); }
+#loc-details, #lib-details { max-height: calc(100% - var(--top) - var(--tb-r) - var(--tb-h) - 1.25rem); }
 .view-hint { bottom: auto; font: 500 var(--fs-xs)/1 var(--font-d); letter-spacing: .06em; color: var(--muted); gap: .6rem; }
 /* ───── список — ведомость */
 .rows { gap: 0; background: var(--sheet); border-top: 2px solid var(--hair-2); padding-right: 0; align-self: start; }
@@ -568,21 +568,23 @@ body:has(#scr-build.active) #sheet { opacity: 0; }
 .menu-list { margin-top: 2.6rem; align-items: stretch; gap: 0; width: 36rem; border-top: 2px solid var(--hair-2); background: rgba(10, 15, 24, .6); counter-reset: mi; }
 .menu-item { display: grid; align-items: baseline; padding: .95rem 1.1rem .85rem .9rem; border-bottom: 1px solid var(--hair); font: 600 1.7rem/1 var(--font-d); letter-spacing: .03em; counter-increment: mi; }
 .menu-item::before { content: counter(mi, decimal-leading-zero); font: 500 var(--fs-s)/1 var(--font-m); color: var(--text-2); }
-.menu-item.primary { font-size: 2.3rem; font-weight: 700; margin: 0; padding-top: 1.2rem; padding-bottom: 1.1rem; }
-.menu-item:hover, .menu-item.is-hover { background: var(--cell-2); box-shadow: inset 3px 0 0 var(--wine-line); }
-.menu-item:hover::before, .menu-item.is-hover::before { color: var(--wine-ink); }
-.menu-item:active, .menu-item.is-press { background: var(--wine); }
+/* пункт под курсором (или с фокусом клавиатуры) раскрывается: шире списка, крупнее, бордовая заливка;
+   при уходе курсора плавно возвращается к общему виду */
+.menu-item { margin-right: 0; transition: background-color .28s var(--ease), color .28s var(--ease), font-size .28s var(--ease), padding .28s var(--ease), margin .28s var(--ease); }
+.menu-item::before, .menu-item .mi-note { transition: color .28s var(--ease); }
+.menu-item:hover, .menu-item.is-hover, .menu-item:focus-visible { margin-right: -4rem; padding-top: 1.2rem; padding-bottom: 1.1rem; background: var(--wine); color: #fff; font-size: 2.3rem; font-weight: 700; }
+.menu-item:hover::before, .menu-item.is-hover::before, .menu-item:focus-visible::before,
+.menu-item:hover .mi-note, .menu-item.is-hover .mi-note, .menu-item:focus-visible .mi-note { color: var(--text); }
+.menu-item:active, .menu-item.is-press { background: var(--wine-lo); }
 /* штамп главного меню */
 #scr-menu .corner { bottom: var(--tb-r); height: 4.6rem; display: flex; flex-direction: column; justify-content: center; gap: .4rem; padding: 0 1.1rem; background: var(--sheet); border: 2px solid var(--hair-2); font: 400 var(--fs-xs)/1.2 var(--font-m); letter-spacing: 0; color: var(--muted); }
-#scr-menu .corner.br { right: var(--tb-r); width: 9rem; text-align: center; }
-#scr-menu .corner.br b { display: block; font: 700 1.5rem/1 var(--font-d); color: var(--text); }
-#scr-menu .corner.bl { left: auto; right: calc(var(--tb-r) + 9rem - 2px); width: 30rem; border-right-width: 1px; display: block; padding-top: .95rem; line-height: 1.55; white-space: normal; }
+#scr-menu .corner.bl { left: auto; right: var(--tb-r); width: 30rem; display: block; padding-top: .95rem; line-height: 1.55; white-space: normal; }
 #scr-menu .corner.bl b { color: var(--text); font-weight: 500; }
 #scr-menu .corner .sep { margin: 0 .5em; }
-#scr-menu .corner-logo { left: auto; top: auto; right: calc(var(--tb-r) + 39rem - 4px); bottom: var(--tb-r); width: 4.6rem; height: 4.6rem; padding: .7rem; border: 2px solid var(--hair-2); border-right-width: 1px; }
+#scr-menu .corner-logo { left: auto; top: auto; right: calc(var(--tb-r) + 30rem - 2px); bottom: var(--tb-r); width: 4.6rem; height: 4.6rem; padding: .7rem; border: 2px solid var(--hair-2); border-right-width: 1px; }
 /* ───── теория */
 #scr-theory .veil { background: rgba(7, 9, 13, .9); }
-.ch-col { left: var(--gut); top: var(--gut); bottom: calc(var(--tb-r) + var(--tb-h) + 1.25rem); width: 17rem; gap: 0; background: var(--sheet); border-top: 2px solid var(--hair-2); }
+.ch-col { left: var(--gut); top: var(--top); bottom: calc(var(--tb-r) + var(--tb-h) + 1.25rem); width: 17rem; gap: 0; background: var(--sheet); border-top: 2px solid var(--hair-2); }
 .ch-tile { flex: none; flex-direction: row; justify-content: flex-start; gap: .7rem; text-align: left; border-bottom: 1px solid var(--hair); }
 .ch-tile .ic-game { margin: 0; flex: none; }
 .ch-num { flex: none; font: 500 var(--fs-xs)/1 var(--font-m); color: var(--text-2); }
@@ -590,7 +592,7 @@ body:has(#scr-build.active) #sheet { opacity: 0; }
 .ch-tile.active { color: var(--text); }
 .ch-done { position: static; order: 3; margin-left: auto; background: none; width: 1rem; height: 1rem; }
 .ch-done .ic { width: 1rem; height: 1rem; stroke-width: 3.4; }
-.article { left: calc(var(--gut) + 18.5rem); right: calc(var(--gut) + 25.5rem); top: var(--gut); bottom: calc(var(--tb-r) + var(--tb-h) + 1.25rem); border-top: 2px solid var(--hair-2); }
+.article { left: calc(var(--gut) + 18.5rem); right: calc(var(--gut) + 25.5rem); top: var(--top); bottom: calc(var(--tb-r) + var(--tb-h) + 1.25rem); border-top: 2px solid var(--hair-2); }
 .article-head { justify-content: flex-start; gap: 1.4rem; padding: 1.3rem 2rem 1.1rem; background: var(--sheet-solid); border-bottom: 1px solid var(--hair-2); }
 .article-head .ch { font: 500 1rem/1 var(--font-m); letter-spacing: 0; padding: .35rem .5rem; border: 1px solid var(--wine-line); }
 .article-head h1 { text-align: left; font: 600 1.8rem/1.1 var(--font-d); letter-spacing: .02em; }
@@ -828,10 +830,7 @@ kbd { margin-left: auto; padding: .15rem .35rem; border: 1px solid var(--hair-2)
 .menu-head { display: inline-flex; flex-direction: column; }
 .menu-item { grid-template-columns: 3.6rem 1fr auto; }
 .menu-item .mi-note { font: 400 var(--fs-xs)/1 var(--font-m); color: var(--muted); letter-spacing: 0; text-transform: none; }
-.menu-item.primary { background: var(--wine); color: #fff; box-shadow: none; }
-.menu-item.primary::before, .menu-item.primary .mi-note { color: var(--text); }
-.menu-item.primary:hover, .menu-item.primary.is-hover { background: var(--wine-hi); box-shadow: none; }
-.menu-item:active, .menu-item.is-press, .menu-item.primary:active, .menu-item.primary.is-press { background: var(--wine-lo); color: #fff; }
+.menu-item:active, .menu-item.is-press { background: var(--wine-lo); color: #fff; }
 #scr-menu .corner-logo { background: var(--wine); color: #fff; }
 /* списки: графа «Поз.»; выбранная строка — бордовая графа номера */
 .rows-head { grid-template-columns: 3.4rem 1fr auto; padding-left: 0; }
@@ -938,3 +937,36 @@ kbd { margin-left: auto; padding: .15rem .35rem; border: 1px solid var(--hair-2)
 #titlecard .tc-corner small { display: block; font: 400 var(--fs-xs)/1 var(--font-m); color: var(--muted); letter-spacing: 0; text-transform: uppercase; }
 #titlecard .tc-corner.br { background: var(--wine); color: #fff; }
 #titlecard .tc-corner.br small { color: var(--text); }
+
+/* ───── закладки разделов: свисают с верхней линии рамки листа, номер — как в графе «Лист» */
+.tabs { position: absolute; left: var(--gut); top: var(--tb-r); display: flex; pointer-events: auto; z-index: 2; transition: opacity .4s, visibility .4s; }
+.tabs.hidden { opacity: 0; visibility: hidden; }
+.sheet-tab { display: flex; align-items: stretch; height: 2.9rem; margin-right: -1px; border: 1px solid var(--hair-2); border-top: 0; background: var(--sheet);
+  font: 600 var(--fs-s)/1 var(--font-d); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); transition: background-color .25s var(--ease), color .25s var(--ease), box-shadow .25s var(--ease); }
+.sheet-tab i { display: grid; place-items: center; width: 2.9rem; border-right: 1px solid var(--hair); font: 500 var(--fs-xs)/1 var(--font-m); font-style: normal; letter-spacing: 0; color: var(--muted); transition: color .25s var(--ease); }
+.sheet-tab span { display: flex; align-items: center; padding: 0 1.1rem; }
+.sheet-tab:hover, .sheet-tab.is-hover { background: var(--cell-2); color: var(--text); box-shadow: inset 0 -2px 0 var(--wine-ink); }
+.sheet-tab:hover i, .sheet-tab.is-hover i { color: var(--wine-ink); }
+.sheet-tab:active, .sheet-tab.is-press { background: var(--press); }
+/* текущий раздел — «текущая позиция»: подъём и светло-винная черта, без бордовой заливки */
+.sheet-tab.active { background: var(--cell-2); color: var(--text); box-shadow: inset 0 -3px 0 var(--wine-ink); cursor: default; }
+.sheet-tab.active i { color: var(--wine-ink); }
+
+/* ───── анимации наведения: плавная смена фона и цвета, стрелки сдвигаются по направлению действия */
+.row, .tool, .load-opt, .seg-opt, .set-cat, .set-row, .set-row .sv, .ch-tile, .opt, .check-row, .hud-btn, .menu-tab, .foot .txt-btn, .logo-btn {
+  transition: background-color .22s var(--ease), color .22s var(--ease), box-shadow .22s var(--ease), opacity .22s var(--ease); }
+.foot .txt-btn .ic, .menu-tab .ic, .hud-btn .ic, .row .row-ic, .set-cat .cat-ic .ic { transition: transform .25s var(--ease); }
+.foot .txt-btn:not(.primary):hover .ic, .foot .txt-btn:not(.primary).is-hover .ic, .menu-tab:hover .ic, .menu-tab.is-hover .ic { transform: translateX(-.3rem); }
+.foot .txt-btn.primary:hover .ic, .foot .txt-btn.primary.is-hover .ic { transform: translateX(.35rem); }
+.hud-btn:not([disabled]):hover .ic, .hud-btn:not([disabled]).is-hover .ic { transform: scale(1.15); }
+.hud-btn.primary:not([disabled]):hover .ic, .hud-btn.primary:not([disabled]).is-hover .ic { transform: translateX(.3rem); }
+/* строки списков, варианты теста и параметры: светло-винная полоса слева при наведении */
+.row .row-num { transition: background-color .25s var(--ease), color .25s var(--ease), box-shadow .25s var(--ease); }
+.row:not(.active):hover .row-num, .row:not(.active).is-hover .row-num { color: var(--wine-ink); box-shadow: inset 3px 0 0 var(--wine-ink); }
+.row:not(.active):hover .row-ic, .row:not(.active).is-hover .row-ic { transform: translateX(.2rem); }
+.tools:not(.locked) .tool:not(.active):hover, .tools:not(.locked) .tool:not(.active).is-hover,
+.opt:not(.right):not(.wrong):hover, .opt:not(.right):not(.wrong).is-hover, .check-row:hover, .check-row.is-hover { box-shadow: inset 3px 0 0 var(--wine-ink); }
+.set-cat:not(.active):hover .cat-ic .ic, .set-cat:not(.active).is-hover .cat-ic .ic { transform: scale(1.1); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; }
+}
