@@ -8,7 +8,7 @@ export const LOADS = [
     icon: 'load-ped',
     q: 6,
     dyn: 1.0,
-    note: 'Толпа людей, 4 кПа на тротуар',
+    note: 'Толпа людей, 4 кПа на тротуар',
   },
   {
     id: 'cars',
@@ -26,7 +26,7 @@ export const LOADS = [
     icon: 'load-truck',
     q: 30,
     dyn: 1.0,
-    note: 'Нормативная нагрузка А14 по СП 35.13330',
+    note: 'Условная нагрузка по мотивам А14 (СП 35.13330)',
   },
   {
     id: 'rail',

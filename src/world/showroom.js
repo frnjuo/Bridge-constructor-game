@@ -49,6 +49,7 @@ export function createShowroom(renderer) {
   const podMat = new THREE.MeshStandardMaterial({ color: 0x1b2b40, roughness: 0.6, metalness: 0.25 });
   const edgeMat = new THREE.MeshStandardMaterial({ color: 0x2aa1ff, emissive: 0x2aa1ff, emissiveIntensity: 0.7 });
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x061a30, roughness: 0.8, metalness: 0.0 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.9 });
   const water = new THREE.Mesh(new THREE.BoxGeometry(S + 2, 0.6, 70), waterMat);
   water.position.set(0, 0.1, 0);
   scene.add(water);
@@ -61,6 +62,8 @@ export function createShowroom(renderer) {
   let D = 12;
 
   function buildPods(deck) {
+    // подиумы пересоздаются под высоту проезда модели: прежние геометрии освобождаются
+    pods.traverse((o) => o.geometry?.dispose());
     pods.clear();
     for (const s of [-1, 1]) {
       const len = 70;
@@ -72,7 +75,7 @@ export function createShowroom(renderer) {
       const edge = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 70), edgeMat);
       edge.position.set(s * (S / 2), top + 0.05, 0);
       pods.add(edge);
-      const road = new THREE.Mesh(new THREE.BoxGeometry(len - 2, 0.7, W), new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.9 }));
+      const road = new THREE.Mesh(new THREE.BoxGeometry(len - 2, 0.7, W), roadMat);
       road.position.set(s * (S / 2 + len / 2 + 1), deck - 0.4, 0);
       road.receiveShadow = true;
       pods.add(road);

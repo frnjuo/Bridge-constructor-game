@@ -1,6 +1,7 @@
 // Контроллер интерфейса: экраны, состояние игры, связь с 3D-сценой и расчётом.
-// Оформление версии 2 — sci-fi HUD (docs/style-guide-v2.md): экраны меню со шапкой и строками-списками,
-// игровой HUD конструктора с восьмиугольной рамкой, панелями «ЭТАП» / «РИСКИ» и нижней панелью управления.
+// Оформление версии 3 «Синька · Штамп» (docs/style-guide-v3.md): экраны — чертёжные листы со штампом,
+// списки — ведомости; в конструкторе — колонки «Тип моста · Этап» и «Параметры · Результат · Замечания»,
+// кадр с угловыми метками и размерной линией, штамп HUD с кнопкой «Рассчитать».
 import * as THREE from 'three';
 import { icon, injectSprite, LOGO_MARK } from './icons.js';
 import { LOCATIONS, GROUND, locationById } from '../data/locations.js';
@@ -21,6 +22,18 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 const STORAGE_KEY = 'mostostroy-progress-v1';
+const THEORY_KEY = 'mostostroy-theory-v1';
+
+// пройденные главы и ответы теста (только существующие главы)
+function loadTheory() {
+  try {
+    const t = JSON.parse(localStorage.getItem(THEORY_KEY)) || {};
+    const ok = (id) => THEORY.some((c) => c.id === id);
+    return { read: (t.read || []).filter(ok), quiz: Object.fromEntries(Object.entries(t.quiz || {}).filter(([id]) => ok(id))) };
+  } catch {
+    return { read: [], quiz: {} };
+  }
+}
 const RED = new THREE.Color(1.0, 0.03, 0.02);
 const GREEN = new THREE.Color(0.1, 1.0, 0.45);
 const AMBER = new THREE.Color(1.0, 0.62, 0.05);
@@ -31,7 +44,8 @@ const num2 = (i) => `${String(i + 1).padStart(2, '0')}.`;
 const starsHtml = (n, total = 3) =>
   `<span class="stars">${Array.from({ length: total }, (_, i) => icon('star', i < n ? 'on' : 'off')).join('')}</span>`;
 const diffHtml = (n) => `<span class="diff">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
-const pct = (u) => `${Math.round(u * 100)}%`;
+// u > 1 — всегда больше 100 %, чтобы «100 %» не означало отказ
+const pct = (u) => `${u > 1 ? Math.max(101, Math.round(u * 100)) : Math.round(u * 100)}%`;
 const uColor = (u) => (u > 1 ? 'var(--fail)' : u > 0.8 ? 'var(--warn)' : 'var(--ok)');
 // строка панели свойств: метка … [значение | ед.]; bar — доля для тонкой шкалы внутри поля
 // длинное слово в поле значения («суглинок») — плотнее, чтобы не обрезалось на малых экранах
@@ -148,8 +162,8 @@ export function createApp(engine, { demo = false } = {}) {
     result: null,
     stressMap: false,
     // в презентации и на скриншотах первая глава уже пройдена (с верным ответом в тесте)
-    quiz: demo ? { history: theoryById('history').quiz.answer } : {},
-    read: new Set(demo ? ['history'] : []),
+    quiz: demo ? { history: theoryById('history').quiz.answer } : loadTheory().quiz,
+    read: new Set(demo ? ['history'] : loadTheory().read),
     progress: demo ? { canal: 3, river: 2 } : loadProgress(),
     backTo: 'menu',
     setCat: 'graphics',
@@ -366,8 +380,10 @@ export function createApp(engine, { demo = false } = {}) {
       case 'settings-close':
         state.draft = null; // изменения без «Применить» отменяются
         $('#settings').classList.remove('show');
+        document.activeElement?.blur();
         break;
       case 'settings-apply':
+        if (!state.draft) break; // окно уже закрыто (повторное нажатие Enter на кнопке)
         state.prefs = { ...state.draft };
         state.draft = null;
         applyPrefs();
@@ -378,6 +394,7 @@ export function createApp(engine, { demo = false } = {}) {
             /* хранилище недоступно */
           }
         $('#settings').classList.remove('show');
+        document.activeElement?.blur();
         toast('Настройки применены', 'check');
         break;
       case 'set-cat':
@@ -386,6 +403,7 @@ export function createApp(engine, { demo = false } = {}) {
         break;
       case 'set-cycle':
       case 'set-check': {
+        if (!state.draft) break;
         const row = SETTINGS.find((c) => c.id === state.setCat).rows[+d.i];
         const p = state.draft;
         if (row.type === 'check') p[row.id] = !p[row.id];
@@ -428,15 +446,17 @@ export function createApp(engine, { demo = false } = {}) {
   });
 
   // ────────────────────────────── вспомогательное
+  let toastSeq = 0;
   function toast(text, ic = 'info', dur = 2.6) {
     const t = $('#toast');
+    const seq = ++toastSeq;
     t.innerHTML = `${icon(ic)}${text}`;
     t.classList.add('show');
-    animate(dur, () => {}).then(() => t.classList.remove('show'));
+    animate(dur, () => {}).then(() => seq === toastSeq && t.classList.remove('show'));
   }
 
   async function fadeTo(v, dur = 0.35) {
-    const from = +fadeEl.style.opacity || 0;
+    const from = +(fadeEl.style.opacity || getComputedStyle(fadeEl).opacity);
     await animate(dur, (k) => (fadeEl.style.opacity = String(lerp(from, v, k))));
   }
 
@@ -467,7 +487,7 @@ export function createApp(engine, { demo = false } = {}) {
     } else if (s === 'build') {
       const { L, R } = buildBounds();
       cx = (L + R) / 2;
-      // мост чуть выше центра: под ним остаются панели «ЭТАП» / «РИСКИ» и нижняя панель
+      // мост чуть выше центра: под ним — подписи условий и штамп HUD
       cy = window.innerHeight * 0.05;
       $('#scr-build').style.setProperty('--cx', `${cx}px`);
       document.body.style.setProperty('--hud-cx', `${cx}px`); // подписи ролика — по центру HUD
@@ -528,7 +548,7 @@ export function createApp(engine, { demo = false } = {}) {
       }
       return hi;
     };
-    // проезжая часть в середине пролёта — на 38 % высоты экрана, выше панелей «ЭТАП» / «РИСКИ»
+    // проезжая часть в середине пролёта — на 38 % высоты экрана, выше размерной линии и штампа HUD
     const deck = new THREE.Vector3(0, w.D ?? (box.min.y + box.max.y) / 2, 0);
     const want = (H / 2 - cy - 0.38 * H) / (H / 2);
     const span = dir.length();
@@ -601,7 +621,6 @@ export function createApp(engine, { demo = false } = {}) {
     return { pos: target.clone().addScaledVector(dir, hi), target };
   }
 
-  // Восьмиугольная HUD-рамка вокруг моста: разрывы сверху/снизу и там, где к ней «пристыкованы» панели
   // Кадр конструктора как на чертеже: угловые метки, штрихпунктирные оси, размерная линия пролёта
   // «L = 260 м» под мостом; в результате — рамка и размер в цвете итога
   function drawFrame() {
@@ -792,6 +811,7 @@ export function createApp(engine, { demo = false } = {}) {
       if (prev !== null && +fadeEl.style.opacity < 1) await fadeTo(1, 0.3); // go() обычно уже затемнил
       if (nav !== navSeq) return; // пока гасли, начался другой переход — он и решает, что показать
       engine.setWorld(w, cam);
+      applyView(w, cam, kind); // до проявления: иначе камера успеет упереться в пределы прежнего экрана
       updateShift();
       engine.snapShift();
       await fadeTo(0, 0.6);
@@ -802,6 +822,11 @@ export function createApp(engine, { demo = false } = {}) {
       engine.flyTo(cam.pos, cam.target, 1.6);
       if (+fadeEl.style.opacity > 0) fadeTo(0, 0.4);
     }
+    applyView(w, cam, kind);
+  }
+
+  // вращение, покачивание, ручной осмотр и его пределы — по виду экрана
+  function applyView(w, cam, kind) {
     engine.setOrbit(kind === 'library' ? 0.07 : kind === 'locations' ? 0.025 : 0);
     engine.setSway(kind === 'menu' ? 0.14 : 0, 46);
     engine.setInteractive(kind !== 'menu' && !demo);
@@ -856,7 +881,7 @@ export function createApp(engine, { demo = false } = {}) {
       <div class="props-body">
         <div class="sec">Параметры местности</div>
         ${prop('Ширина препятствия', fmt(l.span), 'м')}
-        ${prop('Высота над водой', fmt(l.height, l.height < 10 ? 1 : 0), 'м')}
+        ${prop('Высота над водой', fmt(l.height, Number.isInteger(l.height) ? 0 : 1), 'м')}
         ${prop('Скорость течения', fmtFlow(l.flow), 'м/с')}
         ${prop('Расчётный ветер', fmt(l.wind), 'м/с')}
         ${prop('Сейсмичность', l.seismic ? fmt(l.seismic) : 'нет', l.seismic ? plural(l.seismic, BALL) : '')}
@@ -880,7 +905,7 @@ export function createApp(engine, { demo = false } = {}) {
 
   // ────────────────────────────── библиотека
   function renderLibrary() {
-    $('#lib-list').innerHTML = rowsHead('Поз.', 'Тип моста', 'Макс. пролёт') + BRIDGES.map(
+    $('#lib-list').innerHTML = rowsHead('Поз.', 'Тип моста', 'Пролёт в игре') + BRIDGES.map(
       (b, i) => `
       <div class="row ${b.id === state.libBridge ? 'active' : ''}" data-act="lib" data-id="${b.id}">
         <span class="row-ic">${icon(b.icon)}</span>
@@ -915,11 +940,11 @@ export function createApp(engine, { demo = false } = {}) {
       </div>
       <div class="props-body">
         <div class="sec">Характеристики</div>
-        ${prop('Макс. пролёт', b.floating ? 'любой' : fmt(b.maxSpan), b.floating ? '' : 'м', { bar: spanK })}
+        ${prop('Предел пролёта', b.floating ? 'любой' : fmt(b.maxSpan), b.floating ? '' : 'м', { bar: spanK })}
         ${prop('Несущая способность', fmt(b.capacity), 'кН/м', { bar: b.capacity / 90 })}
         ${prop('Ветроустойчивость', fmt(b.windLimit), 'м/с', { bar: b.windLimit / 50 })}
         ${prop('Сейсмостойкость', fmt(b.seismicLimit, Number.isInteger(b.seismicLimit) ? 0 : 1), plural(b.seismicLimit, BALL), { bar: b.seismicLimit / 9 })}
-        ${prop('Стоимость 1 м', fmt(b.costPerM, 1), 'млн ₽', { bar: b.costPerM / 4.5 })}
+        ${prop('Стоимость 1 м', fmt(b.costPerM), 'млн ₽', { bar: b.costPerM / Math.max(...BRIDGES.map((x) => x.costPerM)) })}
         <div class="sec">Достоинства</div>
         <ul class="plist">${b.pros.map((p) => `<li>${p}</li>`).join('')}</ul>
         <div class="sec">Ограничения</div>
@@ -1010,6 +1035,12 @@ export function createApp(engine, { demo = false } = {}) {
     if (state.quiz[t.id] === t.quiz.answer) return; // уже отвечено верно
     state.quiz[t.id] = i;
     if (i === t.quiz.answer) state.read.add(t.id);
+    if (!demo)
+      try {
+        localStorage.setItem(THEORY_KEY, JSON.stringify({ read: [...state.read], quiz: state.quiz }));
+      } catch {
+        /* хранилище недоступно */
+      }
     // статья перерисовывается вместе с тестом — место чтения сохраняется
     const art = $('#th-article');
     const top = art.scrollTop;
@@ -1364,27 +1395,39 @@ export function createApp(engine, { demo = false } = {}) {
   }
 
   // Что можно сделать: подсказки по не пройденным проверкам
+  // «Что можно сделать»: причина главного отказа и схемы, которые в этих условиях действительно пройдут
   function advice(res, loc, br, load) {
     const out = [];
-    for (const c of [...res.checks].filter((x) => x.u > 1).sort((a, b) => b.u - a.u)) {
-      let a = '';
-      if (c.id === 'span')
-        a = loc.maxPiers === 0 ? 'Перекрыть препятствие одним пролётом: арочный, вантовый или висячий мост.' : 'Выбрать схему с бóльшим пролётом.';
-      else if (c.id === 'strength') a = load.id === 'rail' ? 'Для поездов нужна жёсткая схема — ферма или балка.' : 'Снизить интенсивность движения или выбрать схему с большей несущей способностью.';
-      else if (c.id === 'stiffness') a = 'Нужна более жёсткая конструкция — ферма или арка.';
-      else if (c.id === 'wind') a = 'Выбрать аэродинамически устойчивую схему — ферму или арку.';
-      else if (c.id === 'seismic') a = 'Выбрать схему с большей сейсмостойкостью.';
-      else if (c.id === 'ground')
-        a = br.floating
-          ? 'Понтоны годятся только для тихой воды на малой высоте.'
-          : br.needsRock
-            ? 'Арке нужны скальные берега — выбрать безраспорную схему.'
-            : 'Убрать опоры из русла — нужен один большой пролёт.';
-      else if (c.id === 'fairway')
-        a = br.floating ? 'Понтоны перекрывают русло — нужен мост с пролётом над фарватером.' : 'Освободить судовой ход — пролёт без опор в русле.';
-      if (a && !out.includes(a)) out.push(a);
-    }
-    return out.slice(0, 2);
+    const c = res.worst;
+    let why = '';
+    if (c.id === 'span')
+      why = loc.maxPiers === 0 ? 'Опоры здесь ставить нельзя — нужна схема, перекрывающая препятствие одним пролётом.' : 'Нужна схема с большим пролётом.';
+    else if (c.id === 'strength')
+      why = load.id === 'rail' && br.railFactor < 0.9 ? 'Для поездов нужна более жёсткая схема.' : 'Нужна схема с большей несущей способностью.';
+    else if (c.id === 'stiffness') why = 'Нужна более жёсткая конструкция.';
+    else if (c.id === 'wind') why = 'Нужна схема с большей ветроустойчивостью — сравните их в библиотеке.';
+    else if (c.id === 'seismic') why = 'Нужна схема с большей сейсмостойкостью.';
+    else if (c.id === 'ground')
+      why = br.floating
+        ? 'Понтоны годятся только для тихой воды на малой высоте.'
+        : br.needsRock
+          ? 'Арке нужны скальные берега — нужна схема без распора, например арка с затяжкой.'
+          : br.thrust
+            ? 'Стойкам рамы нужны прочный грунт и высота под пролётом.'
+            : 'Течение подмывает опоры — нужен пролёт без опор в русле.';
+    else if (c.id === 'fairway')
+      why = br.floating ? 'Понтоны перекрывают русло — нужен пролёт над судовым ходом.' : 'Нужен пролёт над всем судовым ходом, без опор в нём.';
+    if (why) out.push(why);
+    // проверяем расчётом все остальные схемы при той же нагрузке
+    const alt = BRIDGES.filter((b) => b.id !== br.id)
+      .map((b) => ({ b, r: calculate(loc, b, load, state.intensity, false) }))
+      .filter((x) => x.r.status !== 'fail')
+      .sort((a, b) => b.r.stars - a.r.stars || a.r.cost - b.r.cost);
+    if (alt.length) out.push(`Пройдут проверку: ${alt.slice(0, 3).map((x) => x.b.name.toLowerCase()).join(', ')}.`);
+    else out.push('С такой нагрузкой здесь не пройдёт ни одна схема — выберите нагрузку легче.');
+    if (state.intensity !== 'low' && calculate(loc, br, load, 'low', false).status !== 'fail')
+      out.push('Или снизьте интенсивность движения — при низкой этот мост выдержит.');
+    return out;
   }
 
   function renderResult(res, loc, br, load) {
@@ -1505,10 +1548,22 @@ export function createApp(engine, { demo = false } = {}) {
     if (state.stressMap && fx.mode !== 'none') u.uGlow.value *= fx.mode === 'fail' ? 0.2 : 0;
   }
 
+  // после изменения размера окна ракурс конструктора и библиотеки подбирается заново
+  let refitTimer = 0;
   window.addEventListener('resize', () => {
     updateShift();
     markClip($('#loc-details'));
     markClip($('#lib-details'));
+    clearTimeout(refitTimer);
+    refitTimer = setTimeout(() => {
+      if (demo || busy || transitioning) return;
+      let cam;
+      if (state.screen === 'build') cam = buildCam(state.phase === 'setup' ? 1 : 0.95);
+      else if (state.screen === 'library') cam = libCam(engine.world);
+      else return;
+      engine.flyTo(cam.pos, cam.target, 0.6);
+      viewLimits(engine.world, cam, state.screen === 'build');
+    }, 250);
   });
   applyPrefs();
   renderSettings();

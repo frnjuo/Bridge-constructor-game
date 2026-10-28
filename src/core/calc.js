@@ -3,6 +3,7 @@
 
 import { GROUND } from '../data/locations.js';
 import { INTENSITY } from '../data/loads.js';
+import { BRIDGES } from '../data/bridges.js';
 
 const fmt = (v, d = 0) =>
   Number(v).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -38,10 +39,14 @@ export function spanLayout(loc, bridge) {
   return { spans, effSpan: loc.span / spans, piers: spans - 1 };
 }
 
+// «балочный мост», «арочный мост с затяжкой» — для фраз о схеме
+export const noun = (b) => b.noun || `${b.name} мост`;
+const lower = (s) => s[0].toLowerCase() + s.slice(1);
+
 // распор на основание: доля несущей способности грунта (арка; у рамы — с понижающим коэффициентом)
 const THRUST = { rock: 0.45, gravel: 0.8, clay: 1.25, silt: 1.7 };
 
-export function calculate(loc, bridge, load, intensityId = 'mid') {
+export function calculate(loc, bridge, load, intensityId = 'mid', alternatives = true) {
   const intensity = INTENSITY.find((i) => i.id === intensityId) || INTENSITY[1];
   const layout = spanLayout(loc, bridge);
   const r = bridge.floating ? 0 : layout.effSpan / bridge.maxSpan;
@@ -62,11 +67,11 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
     let fail = '';
     if (u > 1) {
       if (!bridge.multiSpan)
-        fail = `${bridge.name} мост перекрывает одним пролётом не более ${fmt(bridge.maxSpan)}${NB}м, а здесь ${fmt(loc.span)}${NB}м.`;
+        fail = `В учебной модели ${lower(noun(bridge))} перекрывает одним пролётом не более ${fmt(bridge.maxSpan)}${NB}м, а здесь ${fmt(loc.span)}${NB}м.`;
       else if (loc.maxPiers === 0)
-        fail = `${bridge.name} мост перекрывает не более ${fmt(bridge.maxSpan)}${NB}м, а здесь ${fmt(loc.span)}${NB}м — и поставить промежуточные опоры невозможно.`;
+        fail = `В учебной модели ${lower(noun(bridge))} перекрывает не более ${fmt(bridge.maxSpan)}${NB}м, а здесь ${fmt(loc.span)}${NB}м — и поставить промежуточные опоры невозможно.`;
       else
-        fail = `Даже с ${loc.maxPiers} ${plural(loc.maxPiers, ['промежуточной опорой', 'промежуточными опорами', 'промежуточными опорами'])} пролёт ${fmt(layout.effSpan)}${NB}м больше допустимых ${fmt(bridge.maxSpan)}${NB}м.`;
+        fail = `Даже с ${loc.maxPiers} ${plural(loc.maxPiers, ['промежуточной опорой', 'промежуточными опорами', 'промежуточными опорами'])} пролёт ${fmt(layout.effSpan)}${NB}м больше допустимых в учебной модели ${fmt(bridge.maxSpan)}${NB}м.`;
     }
     checks.push({ id: 'span', name: 'Длина пролёта', u, text, fail, theory: 'types' });
   }
@@ -78,9 +83,11 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
     let fail = '';
     if (u > 1) {
       fail =
-        load.id === 'rail' && bridge.railFactor < 0.9
-          ? `${bridge.name} мост слишком гибкий для тяжёлых поездов: динамика состава перегружает конструкцию.`
-          : `Погонная нагрузка ${fmt(q, 1)}${NB}кН/м превышает несущую способность пролётного строения (${fmt(capacity / railK, 1)}${NB}кН/м).`;
+        load.id === 'rail' && bridge.railFactor <= 0.5
+          ? `${noun(bridge)} слишком гибкий для тяжёлых поездов: динамика состава перегружает конструкцию.`
+          : load.id === 'rail' && bridge.railFactor < 0.9
+            ? `${noun(bridge)} не рассчитан на такую нагрузку от поездов: динамика тяжёлого состава перегружает пролётное строение.`
+            : `Погонная нагрузка ${fmt(q, 1)}${NB}кН/м превышает несущую способность пролётного строения (${fmt(capacity / railK, 1)}${NB}кН/м).`;
     }
     checks.push({ id: 'strength', name: 'Прочность', u, text, fail, theory: 'loads' });
   }
@@ -97,11 +104,16 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
 
   // 4. Ветер
   {
-    const u = (loc.wind / bridge.windLimit) * (1 + 0.25 * Math.min(r, 1.5));
-    const text = `Ветер ${fmt(loc.wind)}${NB}м/с · предел устойчивости ${fmt(bridge.windLimit)}${NB}м/с.`;
+    // длинный пролёт раскачивается сильнее: предел устойчивости снижается с относительным пролётом r
+    const lim = bridge.windLimit / (1 + 0.25 * Math.min(r, 1.5));
+    const u = loc.wind / lim;
+    const text =
+      r < 0.05
+        ? `Ветер ${fmt(loc.wind)}${NB}м/с · предел устойчивости ${fmt(lim)}${NB}м/с.`
+        : `Ветер ${fmt(loc.wind)}${NB}м/с · для пролёта ${fmt(layout.effSpan)}${NB}м предел ≈${NB}${fmt(lim)}${NB}м/с.`;
     const fail =
       u > 1
-        ? `Ветер ${fmt(loc.wind)}${NB}м/с вызывает опасные колебания пролёта (вспомните мост Такома-Нэрроуз, 1940).`
+        ? `Ветер ${fmt(loc.wind)}${NB}м/с больше предела ≈${NB}${fmt(lim)}${NB}м/с для такого пролёта — опасные колебания (вспомните мост Такома-Нэрроуз, 1940).`
         : '';
     checks.push({ id: 'wind', name: 'Ветровая устойчивость', u, text, fail, theory: 'calc' });
   }
@@ -123,18 +135,20 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
     let fail = '';
     const groundAdd = { rock: 0, gravel: 0.1, clay: 0.15, silt: 0.25 }[loc.ground];
     if (bridge.floating) {
-      if (loc.height > 15) {
-        u = 2.4;
-        fail = 'Понтонный мост лежит на воде, а дорога должна пройти высоко над препятствием.';
-      } else {
-        u = Math.max(loc.flow / 1.2, loc.waves / 1.0, 0.2);
-        text = `Течение ${fmtFlow(loc.flow)}${NB}м/с · волна ${fmt(loc.waves, 1)}${NB}м.`;
-        if (u > 1)
-          fail =
-            loc.flow > 1.2
-              ? `Течение ${fmtFlow(loc.flow)}${NB}м/с сорвёт понтоны с якорей.`
-              : `Волны высотой ${fmt(loc.waves, 1)}${NB}м разрушат плавучий настил.`;
-      }
+      // сначала вода (течение, волна), затем высота, на которой должна пройти дорога
+      const uw = Math.max(loc.flow / 1.2, loc.waves / 1.0, 0.2);
+      const high = loc.height > 15;
+      u = high ? Math.max(uw, 2.4) : uw;
+      text = `Течение ${fmtFlow(loc.flow)}${NB}м/с · волна ${fmt(loc.waves, 1)}${NB}м.`;
+      const water =
+        uw > 1
+          ? loc.flow > 1.2
+            ? `Течение ${fmtFlow(loc.flow)}${NB}м/с сорвёт понтоны с якорей`
+            : `Волны высотой ${fmt(loc.waves, 1)}${NB}м разрушат плавучий настил`
+          : '';
+      if (high && water) fail = `${water}, а дорога должна пройти на высоте ${fmt(loc.height)}${NB}м.`;
+      else if (high) fail = 'Понтонный мост лежит на воде, а дорога должна пройти высоко над препятствием.';
+      else if (water) fail = `${water}.`;
     } else if (bridge.needsRock) {
       u = THRUST[loc.ground];
       text = `Распор арки передаётся на ${GROUND[loc.ground].acc}.`;
@@ -144,7 +158,13 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
       // рама с наклонными стойками: распор меньше, чем у арки
       u = THRUST[loc.ground] * bridge.thrust;
       text = `Наклонные стойки упираются в ${GROUND[loc.ground].acc}.`;
-      if (u > 1)
+      const weak = u > 1;
+      const low = loc.height < 5; // стойкам негде развернуться под пролётом
+      if (low) u = Math.max(u, 1.6);
+      if (weak && low)
+        fail = `Стойкам рамы нужны прочные склоны и высота под пролётом, а здесь ${GROUND[loc.ground].name.toLowerCase()} и дорога лишь в ${fmtN(loc.height)}${NB}м над водой.`;
+      else if (low) fail = `Наклонным стойкам рамы нужна высота под пролётом, а здесь дорога лишь в ${fmtN(loc.height)}${NB}м над водой.`;
+      else if (weak)
         fail = `Стойки рамы передают на склоны распор — нужен прочный грунт, а здесь ${GROUND[loc.ground].name.toLowerCase()}.`;
     } else if (bridge.multiSpan && spanLayout(loc, bridge).piers > 0) {
       const piers = spanLayout(loc, bridge).piers;
@@ -173,7 +193,7 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
     let text = `Требуемая ширина судового хода — ${fmt(loc.fairway)}${NB}м.`;
     if (bridge.movable && u <= 1)
       text = `Разводной пролёт ${fmt(spanLayout(loc, bridge).effSpan)}${NB}м раскрывается — проходят суда любой высоты.`;
-    else if (bridge.movable) fail = `Разводной пролёт раскрывает лишь ${fmt(spanLayout(loc, bridge).effSpan)}${NB}м при необходимых ${fmt(loc.fairway)}${NB}м.`;
+    else if (bridge.movable) fail = `Разводной пролёт (до ${fmt(bridge.maxSpan)}${NB}м) не освободит судовой ход шириной ${fmt(loc.fairway)}${NB}м.`;
     checks.push({
       id: 'fairway',
       name: 'Судоходный габарит',
@@ -199,9 +219,21 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
   let verdict;
   if (status === 'fail') verdict = worst.fail || 'Конструкция не проходит проверку.';
   else if (status === 'warn')
-    verdict = `Все проверки пройдены, но «${worst.name.toLowerCase()}» использована на ${Math.round(worst.u * 100)}% — запаса почти нет.`;
+    verdict = `Все проверки пройдены, но по проверке «${worst.name.toLowerCase()}» запас почти исчерпан: ${Math.round(worst.u * 100)}% от допустимого.`;
   else if (ideal) verdict = `${bridge.full} — оптимальное решение для этой местности.`;
-  else verdict = 'Мост выдержит нагрузку, но для этой местности есть более рациональное и дешёвое решение.';
+  else if (!alternatives) verdict = 'Мост выдержит нагрузку, но для этой местности есть более рациональное решение.';
+  else {
+    // есть ли среди оптимальных для местности схем такая, что выдержит ту же нагрузку
+    const better = BRIDGES.filter((b) => loc.ideal.includes(b.id))
+      .map((b) => ({ b, r: calculate(loc, b, load, intensityId, false) }))
+      .filter((x) => x.r.status !== 'fail')
+      .sort((a, b) => a.r.cost - b.r.cost);
+    if (!better.length)
+      verdict = `Мост выдержит нагрузку. Оптимальные для этой местности схемы с ней не справятся — здесь это хорошее решение.`;
+    else if (better[0].r.cost < cost)
+      verdict = `Мост выдержит нагрузку, но есть решение рациональнее и дешевле — ${lower(noun(better[0].b))}.`;
+    else verdict = `Мост выдержит нагрузку, но для этой местности рациональнее ${lower(noun(better[0].b))}.`;
+  }
 
   // заголовок результата зависит от того, какая проверка не пройдена
   let title = STATUS[status].label;

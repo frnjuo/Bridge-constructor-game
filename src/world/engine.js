@@ -84,6 +84,7 @@ export class Engine {
     if (quality !== this.quality) {
       this.quality = quality;
       this.renderer.setPixelRatio(this.pixelRatio());
+      this.composer.setPixelRatio(this.renderer.getPixelRatio()); // постобработка хранит своё разрешение
       this.resize();
     }
     for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2])
