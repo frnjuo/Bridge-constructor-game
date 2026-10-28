@@ -1,6 +1,7 @@
 // Сценарий презентационного ролика: виртуальный курсор «играет» в игру,
 // подписи поясняют возможности ресурса. Работает в реальном времени (?demo) и покадрово (?demo&capture).
 import * as THREE from 'three';
+import { BRIDGES } from '../data/bridges.js';
 import { wait, animate, ease, clock } from '../core/clock.js';
 import { MENU_CAM } from '../ui/app.js';
 
@@ -165,7 +166,7 @@ export function runDemo(app, engine, { capture = false } = {}) {
     await wait(0.4);
     await click('#scr-menu .menu-item[data-to="library"]', { move: 0.5 });
     await wait(0.9);
-    caption('Библиотека — 7 моделей мостов', '01');
+    caption(`Библиотека — ${BRIDGES.length} моделей мостов`, '01');
     await wait(1.2);
     await click('#lib-list .row[data-id="arch"]');
     await wait(2.0);
@@ -263,7 +264,7 @@ export function runDemo(app, engine, { capture = false } = {}) {
         'От теории до расчёта',
         `<div class="feats">
            <span class="feat"><b>6</b>локаций</span>
-           <span class="feat"><b>7</b>моделей мостов</span>
+           <span class="feat"><b>${BRIDGES.length}</b>моделей мостов</span>
            <span class="feat"><b>6</b>глав теории</span>
            <span class="feat"><b>4</b>типа нагрузки</span>
          </div>`

@@ -1112,6 +1112,7 @@ export function createApp(engine, { demo = false } = {}) {
   }
 
   function renderTools() {
+    $('#scr-build').style.setProperty('--tools', BRIDGES.length); // карточка «Этап» — под списком типов
     $('#bridge-grid').innerHTML = BRIDGES.map(
       (b) => `<div class="tool ${b.id === state.bridgeId ? 'active' : ''}" data-act="bridge" data-id="${b.id}" data-name="${b.name}">${icon(b.icon)}</div>`
     ).join('');

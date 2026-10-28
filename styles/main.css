@@ -667,7 +667,7 @@ body:has(#scr-build.active) #sheet { opacity: 0; }
 .tools.locked .tool:not(.active) { background: transparent; color: #4F5A6B; }
 .tool-name { display: none; }
 .stage-panel { left: var(--tb-r); top: auto; width: 17rem; }
-#stepper { top: calc(var(--tb-r) + 3.6rem + 2.4rem + 7 * 2.75rem + 1rem); }
+#stepper { top: calc(var(--tb-r) + 3.6rem + 2.4rem + var(--tools, 10) * 2.75rem + 1rem); } /* --tools — число типов моста (app.js) */
 .stage-panel .tab { display: flex; height: auto; padding: .6rem .9rem .5rem; background: var(--sheet); border-top: 2px solid var(--hair-2); border-bottom: 1px solid var(--hair-2); font: 600 var(--fs-s)/1 var(--font-d); letter-spacing: .06em; color: var(--text-2); }
 .cf { background: var(--sheet); }
 .stage-panel .cf { margin: 0; padding: .6rem .9rem .9rem; }

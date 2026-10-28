@@ -38,6 +38,9 @@ export function spanLayout(loc, bridge) {
   return { spans, effSpan: loc.span / spans, piers: spans - 1 };
 }
 
+// распор на основание: доля несущей способности грунта (арка; у рамы — с понижающим коэффициентом)
+const THRUST = { rock: 0.45, gravel: 0.8, clay: 1.25, silt: 1.7 };
+
 export function calculate(loc, bridge, load, intensityId = 'mid') {
   const intensity = INTENSITY.find((i) => i.id === intensityId) || INTENSITY[1];
   const layout = spanLayout(loc, bridge);
@@ -133,17 +136,23 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
               : `Волны высотой ${fmt(loc.waves, 1)}${NB}м разрушат плавучий настил.`;
       }
     } else if (bridge.needsRock) {
-      u = { rock: 0.45, gravel: 0.8, clay: 1.25, silt: 1.7 }[loc.ground];
+      u = THRUST[loc.ground];
       text = `Распор арки передаётся на ${GROUND[loc.ground].acc}.`;
       if (u > 1)
         fail = `Арка передаёт на берега огромный распор — нужна скала, а здесь ${GROUND[loc.ground].name.toLowerCase()}.`;
+    } else if (bridge.thrust) {
+      // рама с наклонными стойками: распор меньше, чем у арки
+      u = THRUST[loc.ground] * bridge.thrust;
+      text = `Наклонные стойки упираются в ${GROUND[loc.ground].acc}.`;
+      if (u > 1)
+        fail = `Стойки рамы передают на склоны распор — нужен прочный грунт, а здесь ${GROUND[loc.ground].name.toLowerCase()}.`;
     } else if (bridge.multiSpan && spanLayout(loc, bridge).piers > 0) {
       const piers = spanLayout(loc, bridge).piers;
       u = 0.35 + loc.flow / 3 + groundAdd * 1.2;
       text = `${piers} ${plural(piers, ['промежуточная опора', 'промежуточные опоры', 'промежуточных опор'])} · течение ${fmtFlow(loc.flow)}${NB}м/с.`;
       if (u > 1) fail = `Течение ${fmtFlow(loc.flow)}${NB}м/с подмоет промежуточные опоры в русле.`;
     } else {
-      const heavy = { cable: 0.5, suspension: 0.5, cantilever: 0.45 }[bridge.id] || 0.35;
+      const heavy = { cable: 0.5, suspension: 0.5, cantilever: 0.45, bascule: 0.5, tiedarch: 0.4 }[bridge.id] || 0.35;
       u = heavy + groundAdd;
     }
     checks.push({ id: 'ground', name: 'Основания и опоры', u, text, fail, theory: 'materials' });
@@ -161,11 +170,15 @@ export function calculate(loc, bridge, load, intensityId = 'mid') {
       u = loc.fairway / free;
       if (u > 1) fail = `Опоры сужают судовой ход до ${fmt(free)}${NB}м при необходимых ${fmt(loc.fairway)}${NB}м.`;
     }
+    let text = `Требуемая ширина судового хода — ${fmt(loc.fairway)}${NB}м.`;
+    if (bridge.movable && u <= 1)
+      text = `Разводной пролёт ${fmt(spanLayout(loc, bridge).effSpan)}${NB}м раскрывается — проходят суда любой высоты.`;
+    else if (bridge.movable) fail = `Разводной пролёт раскрывает лишь ${fmt(spanLayout(loc, bridge).effSpan)}${NB}м при необходимых ${fmt(loc.fairway)}${NB}м.`;
     checks.push({
       id: 'fairway',
       name: 'Судоходный габарит',
       u,
-      text: `Требуемая ширина судового хода — ${fmt(loc.fairway)}${NB}м.`,
+      text,
       fail,
       theory: 'types',
     });

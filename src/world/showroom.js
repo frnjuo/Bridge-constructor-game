@@ -6,7 +6,7 @@ import { bridgeUniforms } from './materials.js';
 import { gridTexture } from './textures.js';
 import { studioSky, SKY } from './locationScene.js';
 
-const DECK = { beam: 12, truss: 10, arch: 24, cantilever: 12, cable: 14, suspension: 14, pontoon: 2.4 };
+const DECK = { beam: 12, truss: 10, frame: 22, arch: 24, tiedarch: 10, cantilever: 12, cable: 14, suspension: 14, bascule: 8, pontoon: 2.4 };
 const SPANS = { beam: 2 };
 
 export function createShowroom(renderer) {

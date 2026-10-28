@@ -44,7 +44,7 @@ fs.writeFileSync(path.join(outDir, 'logo-mark.svg'), logoSvg.trim() + '\n');
 written.add(path.join(outDir, 'logo-mark.svg'));
 
 const LABELS = {
-  'br-beam': 'Балочный', 'br-truss': 'Ферменный', 'br-arch': 'Арочный', 'br-cantilever': 'Консольный', 'br-cable': 'Вантовый', 'br-suspension': 'Висячий', 'br-pontoon': 'Понтонный',
+  'br-beam': 'Балочный', 'br-truss': 'Ферменный', 'br-frame': 'Рамный', 'br-arch': 'Арочный', 'br-tiedarch': 'Арочный с затяжкой', 'br-cantilever': 'Консольный', 'br-cable': 'Вантовый', 'br-suspension': 'Висячий', 'br-bascule': 'Разводной', 'br-pontoon': 'Понтонный',
   'loc-canal': 'Городской канал', 'loc-river': 'Бурная река', 'loc-gorge': 'Горное ущелье', 'loc-strait': 'Морской пролив', 'loc-valley': 'Широкая долина', 'loc-lake': 'Озёрная протока',
   'load-ped': 'Пешеходы', 'load-car': 'Легковые', 'load-truck': 'Грузовые', 'load-train': 'Поезд',
   'th-history': 'История', 'th-types': 'Типы мостов', 'th-forces': 'Усилия', 'th-loads': 'Нагрузки', 'th-materials': 'Материалы', 'th-calc': 'Расчёт',

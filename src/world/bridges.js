@@ -1,4 +1,4 @@
-// Процедурные 3D-модели семи типов мостов из библиотеки.
+// Процедурные 3D-модели десяти типов мостов из библиотеки.
 // Все модели строятся по одним входным параметрам и поэтому «встают» в любую локацию.
 //   S — пролёт (условные ед.), D — отметка верха проезжей части, W — ширина,
 //   spans — число пролётов (для многопролётных схем), groundAt(x) — отметка земли/дна под осью моста,
@@ -109,12 +109,16 @@ function deck(g, mats, x0, x1, D, W) {
   g.add(shadowed(slab));
   const roadGeo = new THREE.PlaneGeometry(len, W - 2.2, segs, 1);
   roadGeo.rotateX(-Math.PI / 2);
+  // длина участка учитывается в UV (шаг разметки 12 м), а не в repeat общей текстуры:
+  // так у моста может быть несколько участков проезда (крылья разводного пролёта)
+  const uv = roadGeo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) * len) / 12);
   const road = new THREE.Mesh(roadGeo, mats.road);
   road.position.set(cx, D - 0.08, 0);
   road.receiveShadow = true;
   g.add(road);
-  mats.roadMap.repeat.set(len / 12, 1);
-  mats.railMap.repeat.set(len / 9, 1);
+  mats.roadMap.repeat.set(1, 1);
+  mats.railMap.repeat.set(12 / 9, 1);
   for (const s of [-1, 1]) {
     const curb = new THREE.Mesh(new THREE.BoxGeometry(len, 0.32, 1.1, segs, 1, 1), mats.curb);
     curb.position.set(cx, D + 0.02, s * (W / 2 - 0.55));
@@ -240,79 +244,132 @@ function buildTruss(ctx) {
   return { group: g, mats, spans: n };
 }
 
-// ───────────────────────────── Арочный (езда поверху либо затяжка-«лук»)
+// ───────────────────────────── Арочный (распорная арка: езда поверху, а при малой высоте — посередине)
 function buildArch(ctx) {
   const { S, D, W } = ctx;
   const g = new THREE.Group();
-  const mats = makeMats(ctx.color, ctx.showroom ? 'concrete' : 'concrete');
+  const mats = makeMats(ctx.color, 'concrete');
   let minG = Infinity;
   for (let i = 1; i < 20; i++) minG = Math.min(minG, ctx.groundAt(-S / 2 + (S * i) / 20));
-  const clearance = D - Math.max(minG, ctx.waterY ?? -1e9);
+  const low = Math.max(minG, ctx.waterY ?? -1e9);
+  const clearance = D - low;
   const ribMat = mats.comp(0.95, 0.45);
   const N = 36;
-  if (clearance > S * 0.15) {
+  const zr = W * 0.32;
+  const deckBottom = D - 0.8 - 1.3;
+  let ys;
+  let ay;
+  let za = zr;
+  if (clearance - 2.5 >= S * 0.07) {
+    // езда поверху: арка под проезжей частью, надарочные стойки
     const f = Math.min(S * 0.24, clearance - 2.5);
-    const crown = D - 1.7;
-    const ys = crown - f;
-    const ay = (x) => ys + f * (1 - Math.pow((2 * x) / S, 2));
-    const zr = W * 0.32;
-    for (const z of [-zr, zr]) {
-      for (let i = 0; i < N; i++) {
-        const xa = -S / 2 + (S * i) / N;
-        const xb = -S / 2 + (S * (i + 1)) / N;
-        const k = Math.abs((xa + xb) / S);
-        const hr = clamp(S * 0.022, 1.2, 3.2) * (1 + k * 0.6);
-        member(g, v3(xa, ay(xa), z), v3(xb, ay(xb), z), 1.5, hr, ribMat);
-      }
-    }
-    const colMat = mats.comp(0.5, 0.45);
-    const nc = Math.max(8, Math.round(S / 6));
-    const deckBottom = D - 0.8 - 1.3;
-    for (let i = 1; i < nc; i++) {
-      const x = -S / 2 + (S * i) / nc;
-      const y0 = ay(x);
-      if (deckBottom - y0 < 0.8) continue;
-      for (const z of [-zr, zr]) member(g, v3(x, y0, z), v3(x, deckBottom, z), 0.8, 0.8, colMat, 3);
-      member(g, v3(x, deckBottom - 0.4, -zr), v3(x, deckBottom - 0.4, zr), 0.6, 0.8, mats.concrete);
-    }
-    for (let i = 2; i < N; i += 4) {
-      const x = -S / 2 + (S * i) / N;
-      member(g, v3(x, ay(x), -zr), v3(x, ay(x), zr), 0.6, 0.9, mats.neutral());
-    }
-    const gMat = mats.bend(0.65, 0.3, 0.5);
-    for (const z of [-zr, zr]) {
-      const gm = new THREE.Mesh(new THREE.BoxGeometry(S + 2, 1.3, 1.0, 120, 1, 1), gMat);
-      gm.position.set(0, D - 0.8 - 0.65, z);
-      g.add(shadowed(gm));
-    }
-    for (const s of [-1, 1]) block(g, s * S / 2 - 4, s * S / 2 + 4, ys - 6, ys + 2.5, -W / 2, W / 2, mats.concrete);
+    ys = D - 1.7 - f;
+    ay = (x) => ys + f * (1 - Math.pow((2 * x) / S, 2));
   } else {
-    const f = S * 0.2;
-    const ys = D - 0.6;
-    const ay = (x) => ys + f * (1 - Math.pow((2 * x) / S, 2));
-    const za = W / 2 + 0.5;
+    // езда посередине: пяты арки ниже проезда, распор по-прежнему уходит в берега (затяжки нет)
+    const f = S * 0.24;
+    ys = Math.max(low + 0.6, D - 6);
+    ay = (x) => ys + f * (1 - Math.pow((2 * x) / S, 2));
+    za = W / 2 + 0.6;
+  }
+  for (const z of [-za, za]) {
+    for (let i = 0; i < N; i++) {
+      const xa = -S / 2 + (S * i) / N;
+      const xb = -S / 2 + (S * (i + 1)) / N;
+      const k = Math.abs((xa + xb) / S);
+      const hr = clamp(S * 0.022, 1.2, 3.2) * (1 + k * 0.6);
+      member(g, v3(xa, ay(xa), z), v3(xb, ay(xb), z), za === zr ? 1.5 : 1.1, hr, ribMat);
+    }
+  }
+  const colMat = mats.comp(0.5, 0.45);
+  const hMat = mats.tens(0.55, 0.55);
+  const nc = Math.max(8, Math.round(S / 6));
+  for (let i = 1; i < nc; i++) {
+    const x = -S / 2 + (S * i) / nc;
+    const y0 = ay(x);
+    if (deckBottom - y0 > 0.8) {
+      for (const z of [-za, za]) member(g, v3(x, y0, z), v3(x, deckBottom, z), 0.8, 0.8, colMat, 3);
+      member(g, v3(x, deckBottom - 0.4, -za), v3(x, deckBottom - 0.4, za), 0.6, 0.8, mats.concrete);
+    } else if (y0 - D > 1.2) {
+      for (const z of [-za, za]) rod(g, v3(x, y0, z), v3(x, D - 0.4, z), 0.08, hMat);
+    }
+  }
+  for (let i = 2; i < N; i += 4) {
+    const x = -S / 2 + (S * i) / N;
+    if (ay(x) - D > 6 || deckBottom - ay(x) > 0.5) member(g, v3(x, ay(x), -za), v3(x, ay(x), za), 0.6, 0.9, mats.neutral());
+  }
+  const gMat = mats.bend(0.65, 0.3, 0.5);
+  for (const z of [-zr, zr]) {
+    const gm = new THREE.Mesh(new THREE.BoxGeometry(S + 2, 1.3, 1.0, 120, 1, 1), gMat);
+    gm.position.set(0, D - 0.8 - 0.65, z);
+    g.add(shadowed(gm));
+  }
+  // пяты арки — массивные упоры в берегах: в них уходит распор
+  for (const s of [-1, 1]) block(g, s * S / 2 - 4, s * S / 2 + 4, ys - 6, ys + 2.5, -za - 1, za + 1, mats.concrete);
+  deck(g, mats, -S / 2 - 1, S / 2 + 1, D, W);
+  abutments(g, mats, S, D, W, ctx.bankY);
+  return { group: g, mats, spans: 1 };
+}
+
+// ───────────────────────────── Арочный с затяжкой («лук», сетчатые подвески)
+function buildTiedArch(ctx) {
+  const { S, D, W, spans: n } = ctx;
+  const g = new THREE.Group();
+  const mats = makeMats(ctx.color, 'steel');
+  const Ls = S / n;
+  const f = Ls * 0.17;
+  const ys = D - 0.6;
+  const za = W / 2 + 0.6;
+  const ribMat = mats.comp(0.95, 0.45);
+  const tieMat = mats.tens(0.6, 0.85);
+  const hMat = mats.cable(0.55, 0.55);
+  const bMat = mats.neutral();
+  const N = 30;
+  const rw = clamp(Ls * 0.012, 0.8, 1.6);
+  const rh = clamp(Ls * 0.016, 1.0, 2.6);
+  for (let s = 0; s < n; s++) {
+    const x0 = -S / 2 + s * Ls;
+    const ay = (x) => ys + f * (1 - Math.pow((2 * (x - x0 - Ls / 2)) / Ls, 2));
     for (const z of [-za, za]) {
       for (let i = 0; i < N; i++) {
-        const xa = -S / 2 + (S * i) / N;
-        const xb = -S / 2 + (S * (i + 1)) / N;
-        member(g, v3(xa, ay(xa), z), v3(xb, ay(xb), z), 0.9, clamp(S * 0.018, 0.8, 2.2), ribMat);
+        const xa = x0 + (Ls * i) / N;
+        const xb = x0 + (Ls * (i + 1)) / N;
+        member(g, v3(xa, ay(xa), z), v3(xb, ay(xb), z), rw, rh, ribMat);
       }
-      member(g, v3(-S / 2, ys, z), v3(S / 2, ys, z), 0.7, 0.9, mats.tens(0.6, 0.8), 120);
+      // затяжка — растянутая «тетива» на уровне проезда
+      member(g, v3(x0, ys - 0.3, z), v3(x0 + Ls, ys - 0.3, z), rw * 0.9, clamp(Ls * 0.012, 1.0, 2.2), tieMat, 60);
+      // сетчатые подвески: два семейства наклонных канатов
+      const nh = Math.max(8, Math.round(Ls / 4.5));
+      const d = Ls * 0.14;
+      for (let i = 1; i < nh; i++) {
+        const x = x0 + (Ls * i) / nh;
+        for (const dir of [-1, 1]) {
+          const xe = x + dir * d;
+          if (xe < x0 + 1.2 || xe > x0 + Ls - 1.2) continue;
+          rod(g, v3(x, ay(x) - rh * 0.4, z), v3(xe, ys + 0.2, z), 0.06, hMat);
+        }
+      }
     }
-    const hMat = mats.tens(0.55, 0.55);
-    const nh = Math.max(10, Math.round(S / 4));
-    for (let i = 1; i < nh; i++) {
-      const x = -S / 2 + (S * i) / nh;
-      for (const z of [-za, za]) rod(g, v3(x, ay(x), z), v3(x, ys + 0.4, z), 0.07, hMat);
+    // связи между арками (поверху) и торцевые порталы
+    for (let i = 5; i <= N - 5; i += 2) {
+      const x = x0 + (Ls * i) / N;
+      if (ay(x) - D < 4.6) continue;
+      member(g, v3(x, ay(x), -za), v3(x, ay(x), za), 0.35, 0.45, bMat);
+      if (i + 2 <= N - 5) {
+        const x2 = x0 + (Ls * (i + 2)) / N;
+        member(g, v3(x, ay(x), -za), v3(x2, ay(x2), za), 0.2, 0.2, bMat);
+      }
     }
-    for (let i = 6; i <= N - 6; i += 4) {
-      const x = -S / 2 + (S * i) / N;
-      member(g, v3(x, ay(x), -za), v3(x, ay(x), za), 0.35, 0.45, mats.neutral());
+    for (const xe of [x0 + 0.6, x0 + Ls - 0.6]) member(g, v3(xe, ys - 0.6, -za), v3(xe, ys - 0.6, za), 1.2, 1.4, mats.bend(0.5, 0.3, 0.6));
+    // опора между пролётами
+    if (s > 0) {
+      const r = clamp(Ls * 0.02, 0.8, 1.6);
+      pier(g, mats.comp(0.55, 0.55), mats.concrete, x0, footing(ctx, x0, r, -W * 0.35, W * 0.35) - 2, ys - 1.0, W + 1.5, r);
     }
   }
   deck(g, mats, -S / 2 - 1, S / 2 + 1, D, W);
   abutments(g, mats, S, D, W, ctx.bankY);
-  return { group: g, mats, spans: 1 };
+  return { group: g, mats, spans: n };
 }
 
 // ───────────────────────────── Консольный
@@ -481,6 +538,150 @@ function buildSuspension(ctx) {
   return { group: g, mats, spans: 1 };
 }
 
+// ───────────────────────────── Рамный (балка жёстко связана с наклонными стойками)
+function buildFrame(ctx) {
+  const { S, D, W } = ctx;
+  const g = new THREE.Group();
+  const mats = makeMats(ctx.color, 'concrete');
+  const xT = S * 0.27; // узел «стойка — ригель»
+  const hMin = clamp(S * 0.022, 1.4, 4.5);
+  const hMax = hMin * 2.3;
+  const top = D - 0.8;
+  const H = (x) => {
+    const d = Math.abs(Math.abs(x) - xT);
+    return hMin + (hMax - hMin) * Math.pow(Math.max(0, 1 - d / (S * 0.14)), 1.6);
+  };
+  // ригель переменной высоты (в узлах — вуты): профиль выдавливается поперёк моста;
+  // отметки профиля — от оси ригеля, чтобы схема изгиба читала верх и низ сечения
+  const y0 = top - hMin / 2;
+  const gMat = mats.bend(hMin / 2, 0.3, 0.85);
+  const prof = new THREE.Shape();
+  const N = 120;
+  prof.moveTo(-S / 2 - 1, hMin / 2);
+  prof.lineTo(S / 2 + 1, hMin / 2);
+  for (let i = N; i >= 0; i--) {
+    const x = -S / 2 - 1 + ((S + 2) * i) / N;
+    prof.lineTo(x, hMin / 2 - H(x));
+  }
+  const gw = W * 0.34;
+  const gGeo = new THREE.ExtrudeGeometry(prof, { depth: gw, bevelEnabled: false, curveSegments: 1 });
+  gGeo.translate(0, 0, -gw / 2);
+  for (const z of [-W * 0.26, W * 0.26]) {
+    const gm = new THREE.Mesh(gGeo, gMat);
+    gm.position.set(0, y0, z);
+    g.add(shadowed(gm));
+  }
+  for (let i = 0; i <= 12; i++) {
+    const x = -S / 2 + (S * i) / 12;
+    member(g, v3(x, top - hMin * 0.6, -W * 0.26), v3(x, top - hMin * 0.6, W * 0.26), 0.5, hMin * 0.8, mats.concrete);
+  }
+  // наклонные стойки упираются в склоны; на высоких берегах ноги длиннее
+  const legMat = mats.comp(0.85, 0.5);
+  const lw = clamp(S * 0.03, 1.8, 6);
+  for (const s of [-1, 1]) {
+    const xf = s * (S / 2 - 1.5);
+    const gy = footing(ctx, xf, 2, -W * 0.4, W * 0.4);
+    const yF = Math.min(gy, D - S * 0.16) - 1;
+    const yT = top - H(s * xT) * 0.9;
+    for (const z of [-W * 0.26, W * 0.26]) member(g, v3(xf, yF, z), v3(s * xT, yT, z), lw * 0.9, lw, legMat, 6);
+    // распорки между стойками
+    for (const t of [0.35, 0.7]) {
+      const x = xf + (s * xT - xf) * t;
+      const y = yF + (yT - yF) * t;
+      member(g, v3(x, y, -W * 0.26), v3(x, y, W * 0.26), lw * 0.5, lw * 0.6, mats.neutral());
+    }
+    // фундамент — упор в склон
+    block(g, xf + s * 3 - 3.5, xf + s * 3 + 3.5, yF - 5, yF + 1.5, -W * 0.45, W * 0.45, mats.concrete);
+  }
+  deck(g, mats, -S / 2 - 1, S / 2 + 1, D, W);
+  abutments(g, mats, S, D, W, ctx.bankY);
+  return { group: g, mats, spans: 1 };
+}
+
+// ───────────────────────────── Разводной (двухкрылый, крылья поворачиваются на опорах)
+function buildBascule(ctx) {
+  const { S, D, W, spans: n } = ctx;
+  const g = new THREE.Group();
+  const mats = makeMats(ctx.color, 'steel');
+  const Ls = S / n;
+  const mid = Math.floor(n / 2); // разводной пролёт — посередине
+  const xm0 = -S / 2 + mid * Ls;
+  const xm1 = xm0 + Ls;
+  const top = D - 0.8;
+  const zg = W / 2 - 0.2;
+  const leafMat = mats.bend(0.5, 0.3, 0.85);
+  const plainMat = mats.bend(0.5, 0.25, 0.9);
+  const pMat = mats.comp(0.55, 0.55);
+  // в библиотеке крылья разведены, в конструкторе мост сведён и принимает нагрузку
+  const open = ctx.showroom ? 0.95 : 0;
+  const hP = clamp(Ls * 0.07, 1.6, 4.4);
+  const hC = hP * 0.38;
+  const hAt = (x) => hC + (hP - hC) * Math.pow((2 * Math.abs(x - xm0 - Ls / 2)) / Ls, 1.6);
+  for (const sd of [-1, 1]) {
+    // крыло — в группе, повёрнутой вокруг оси на опоре
+    const xp = sd < 0 ? xm0 : xm1;
+    const py = top - hP * 0.5;
+    const pivot = new THREE.Group();
+    pivot.position.set(xp, py, 0);
+    const leaf = new THREE.Group();
+    leaf.position.set(-xp, -py, 0);
+    pivot.add(leaf);
+    g.add(pivot);
+    const xa0 = sd < 0 ? xm0 : xm0 + Ls / 2 + 0.08;
+    const xb0 = sd < 0 ? xm0 + Ls / 2 - 0.08 : xm1;
+    const N = 12;
+    for (const z of [-zg, -zg * 0.33, zg * 0.33, zg]) {
+      for (let i = 0; i < N; i++) {
+        const xa = xa0 + ((xb0 - xa0) * i) / N;
+        const xb = xa0 + ((xb0 - xa0) * (i + 1)) / N;
+        const h = (hAt(xa) + hAt(xb)) / 2;
+        member(leaf, v3(xa, top - h / 2, z), v3(xb, top - h / 2, z), 0.7, h, leafMat);
+      }
+      // хвост с противовесом уходит внутрь опоры
+      member(leaf, v3(xp, top - hP / 2, z), v3(xp - sd * 4, top - hP / 2, z), 0.7, hP, mats.neutral());
+    }
+    block(leaf, Math.min(xp, xp - sd * 4.2), Math.max(xp, xp - sd * 4.2), top - hP - 2.6, top - hP + 0.4, -zg, zg, mats.comp(0.4, 0.4));
+    const xt = sd < 0 ? xb0 : xa0;
+    member(leaf, v3(xt, top - hC - 0.2, -zg), v3(xt, top - hC - 0.2, zg), 0.4, 0.4, mats.neutral());
+    deck(leaf, mats, xa0, xb0, D, W);
+    pivot.rotation.z = -sd * open;
+    // массивная опора с камерой противовеса
+    const out = xp - sd * 9;
+    const yb = footing(ctx, (xp + out) / 2, 4.5, -W / 2 - 2, W / 2 + 2) - 2;
+    block(g, Math.min(xp, out), Math.max(xp, out), Math.min(yb, top - hP - 4), top - hP - 2.8, -W / 2 - 2, W / 2 + 2, mats.concrete);
+    for (const zs of [-1, 1]) {
+      // стенки камеры по бокам и будки разводчиков
+      block(g, Math.min(xp, out), Math.max(xp, out), top - hP - 2.8, top - 0.9, zs * (zg + 0.4) - 0.4, zs * (zg + 0.4) + 0.4, mats.concrete);
+      const zc = zs * (W / 2 + 1.6);
+      block(g, xp - sd * 4.5 - 2, xp - sd * 4.5 + 2, top - hP - 2.8, D + 3.4, zc - 1.4, zc + 1.4, mats.concrete);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 2.4, 4, 1), mats.neutral());
+      roof.position.set(xp - sd * 4.5, D + 4.6, zc);
+      roof.rotation.y = Math.PI / 4;
+      g.add(shadowed(roof));
+      rod(g, v3(xp - sd * 1.6, D, zs * (W / 2 - 0.3)), v3(xp - sd * 1.6, D + 5.5, zs * (W / 2 - 0.3)), 0.12, mats.rail);
+    }
+  }
+  // неподвижные пролёты по краям
+  for (let s = 0; s < n; s++) {
+    if (s === mid) continue;
+    const x0 = -S / 2 + s * Ls;
+    const h = clamp(Ls * 0.06, 1.1, 3.4);
+    const gm = new THREE.Mesh(new THREE.BoxGeometry(Ls, h, W * 0.7, 24, 1, 1), plainMat);
+    gm.position.set(x0 + Ls / 2, top - h / 2, 0);
+    g.add(shadowed(gm));
+    // промежуточная опора — с дальней от разводного пролёта стороны (у разводного свои опоры)
+    const xo = s < mid ? x0 : x0 + Ls;
+    if (Math.abs(xo) < S / 2 - 0.5) {
+      const r = clamp(Ls * 0.03, 0.6, 1.4);
+      pier(g, pMat, mats.concrete, xo, footing(ctx, xo, r, -W * 0.3, W * 0.3) - 2, top - h, W, r);
+    }
+  }
+  deck(g, mats, -S / 2 - 1, xm0, D, W);
+  deck(g, mats, xm1, S / 2 + 1, D, W);
+  abutments(g, mats, S, D, W, ctx.bankY);
+  return { group: g, mats, spans: n };
+}
+
 // ───────────────────────────── Понтонный
 function buildPontoon(ctx) {
   const { S, D, W } = ctx;
@@ -545,6 +746,9 @@ const BUILDERS = {
   beam: buildBeam,
   truss: buildTruss,
   arch: buildArch,
+  tiedarch: buildTiedArch,
+  frame: buildFrame,
+  bascule: buildBascule,
   cantilever: buildCantilever,
   cable: buildCable,
   suspension: buildSuspension,
