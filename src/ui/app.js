@@ -1129,7 +1129,9 @@ export function createApp(engine, { demo = false } = {}) {
       const el = els[i];
       if (!el) return;
       _v.copy(a.pos).project(engine.camera);
-      el.style.transform = `translate(calc(${((_v.x + 1) / 2) * window.innerWidth}px - 100%), ${((1 - _v.y) / 2) * window.innerHeight}px)`;
+      // подпись не заходит на список каталога: правый край подписи — не левее края списка + ширина подписи
+      const x = Math.max(((_v.x + 1) / 2) * window.innerWidth, rightEdge($('#lib-list')) + el.offsetWidth + 12);
+      el.style.transform = `translate(calc(${x}px - 100%), ${((1 - _v.y) / 2) * window.innerHeight}px)`;
     });
   }
   function toggleExplode() {
