@@ -138,6 +138,7 @@ const GLOSSARY = [
   ['Пилон', 'высокая опора, к которой крепятся ванты или кабели.'],
   ['Прогиб', 'вертикальное перемещение пролёта под нагрузкой.'],
   ['Запас прочности', 'во сколько раз несущая способность больше нагрузки.'],
+  ['Створ', 'линия, по которой мост пересекает реку.'],
 ];
 
 export function createApp(engine, { demo = false } = {}) {
@@ -1118,7 +1119,7 @@ export function createApp(engine, { demo = false } = {}) {
     const br = getRoom().bridge;
     $('#explode-labels').innerHTML = (br?.layerAnchors?.() || []).map((a, i) => `<div class="xl" data-layer="${a.id}"><i>${i + 1}</i>${a.name}</div>`).join('');
   }
-  // подписи слоёв следуют за моделью (в кадре — правый край каждого слоя)
+  // подписи слоёв следуют за моделью (слева от каждого слоя)
   const _v = new THREE.Vector3();
   function placeExplodeLabels() {
     const br = getRoom().bridge;
@@ -1128,7 +1129,7 @@ export function createApp(engine, { demo = false } = {}) {
       const el = els[i];
       if (!el) return;
       _v.copy(a.pos).project(engine.camera);
-      el.style.transform = `translate(${((_v.x + 1) / 2) * window.innerWidth}px, ${((1 - _v.y) / 2) * window.innerHeight}px)`;
+      el.style.transform = `translate(calc(${((_v.x + 1) / 2) * window.innerWidth}px - 100%), ${((1 - _v.y) / 2) * window.innerHeight}px)`;
     });
   }
   function toggleExplode() {

@@ -1117,3 +1117,7 @@ kbd { margin-left: auto; padding: .15rem .35rem; border: 1px solid var(--hair-2)
 .xl { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: .45rem; padding: .3rem .6rem .3rem .3rem; margin-top: -.9rem; white-space: nowrap;
   background: var(--sheet-solid); border: 1px solid var(--hair-2); font: 600 var(--fs-xs)/1 var(--font-d); letter-spacing: .06em; text-transform: uppercase; color: var(--text); }
 .xl i { display: grid; place-items: center; width: 1.2rem; height: 1.2rem; background: var(--wine); color: #fff; font: 500 var(--fs-xs)/1 var(--font-m); font-style: normal; }
+/* светлая тема: текст замечаний — тушью; окно уведомления — в центре, а не в колонке HUD */
+.risk p, .risk li { color: var(--text); }
+.notice.risk { position: relative; inset: auto; width: min(34rem, calc(100vw - 4rem)); display: block; }
+.notice li { display: block; }

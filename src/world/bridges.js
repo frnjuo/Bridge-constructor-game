@@ -818,12 +818,12 @@ export function buildBridge(type, ctx) {
     res.explodeK = k;
     for (const p of parts) p.o.position.y = p.y0 + p.dy * k;
   };
-  // точки подписей слоёв: правый край слоя на его текущей высоте
+  // точки подписей слоёв: левый край слоя на его текущей высоте
   res.layerAnchors = () =>
     LAYERS.filter(([id]) => boxes.has(id)).map(([id, name]) => {
       const b = boxes.get(id);
       const dy = LAYERS.findIndex(([l]) => l === id) * lift * res.explodeK;
-      return { id, name, pos: new THREE.Vector3(b.max.x + 2, (b.min.y + b.max.y) / 2 + dy, 0) };
+      return { id, name, pos: new THREE.Vector3(b.min.x - 2, (b.min.y + b.max.y) / 2 + dy, 0) };
     });
 
   // ореол для свечения при отказе / успехе

@@ -2,12 +2,14 @@
 // подписи поясняют возможности ресурса. Работает в реальном времени (?demo) и покадрово (?demo&capture).
 import * as THREE from 'three';
 import { BRIDGES } from '../data/bridges.js';
+import { LOCATIONS } from '../data/locations.js';
+import { THEORY } from '../data/theory.js';
 import { wait, animate, ease, clock } from '../core/clock.js';
 import { MENU_CAM } from '../ui/app.js';
 
-// Ракурсы заставки и финала: мост в нижней части кадра, над ним — название (как на титульных слайдах референса)
-const INTRO_CAM = { pos: new THREE.Vector3(-150, 52, 196), target: new THREE.Vector3(-10, 112, 0) };
-const OUTRO_CAM = { pos: new THREE.Vector3(70, 92, 330), target: new THREE.Vector3(0, 128, 0) };
+// Ракурсы заставки и финала: Крымский мост в нижней части кадра, над ним — название
+const INTRO_CAM = { pos: new THREE.Vector3(-70, 26, 118), target: new THREE.Vector3(-4, 34, 0) };
+const OUTRO_CAM = { pos: new THREE.Vector3(36, 30, 150), target: new THREE.Vector3(0, 38, 0) };
 
 const $ = (s) => document.querySelector(s);
 
@@ -151,108 +153,108 @@ export function runDemo(app, engine, { capture = false } = {}) {
     await wait(0.2);
     engine.jumpTo(INTRO_CAM.pos, INTRO_CAM.target);
     engine.setOrbit(0.03);
-    await titleCard(TITLE('Электронный образовательный ресурс', '3D-симулятор инженера-мостостроителя'), 4.6);
+    await titleCard(TITLE('Электронный образовательный ресурс · Мосты Москвы', 'Типология мостов на реальных московских кейсах'), 4.6);
     engine.flyTo(MENU_CAM.pos, MENU_CAM.target, 2.2);
     engine.setSway(0.14, 46);
     await wait(0.5);
     await animate(0.8, (k) => setUi(k));
 
-    // ── 1. Главное меню → библиотека
+    // ── 1. Меню → кейсы
     await wait(0.6);
     await show();
-    await moveTo('#scr-menu .menu-item[data-to="locations"]', 1.0);
+    await moveTo('#scr-menu .menu-item[data-to="library"]', 1.0);
     await wait(0.6);
-    await moveTo('#scr-menu .menu-item[data-to="theory"]', 0.6);
-    await wait(0.4);
-    await click('#scr-menu .menu-item[data-to="library"]', { move: 0.5 });
-    await wait(0.9);
-    caption(`Библиотека — ${BRIDGES.length} моделей мостов`, '01');
-    await wait(1.2);
-    await click('#lib-list .row[data-id="arch"]');
-    await wait(2.0);
-    await click('#lib-list .row[data-id="cable"]');
-    await wait(1.6);
-    await click('#lib-details .check-row');
-    caption('Схема усилий: сжатие и растяжение', '01');
+    await click('#scr-menu .menu-item[data-to="locations"]', { move: 0.6 });
+    caption('Кейсы: мосты Москвы по назначению', '01');
+    await wait(1.4);
+    await click('#loc-list .row[data-id="mck"]');
     await wait(2.2);
-    await click('#lib-list .row[data-id="truss"]');
-    await wait(2.4);
-    await click('#lib-list .row[data-id="suspension"]');
+    await click('#loc-list .row[data-id="krymsky"]');
+    await wait(1.6);
+    caption('Нагрузка задана массой: поток машин, состав, толпа', '01');
+    await moveTo('#loc-details .q-note', 1.0);
     await wait(2.0);
 
-    // ── 2. Теория
-    await click('#scr-library .txt-btn.primary');
-    caption('Теория с иллюстрациями и тестами', '02');
-    await wait(1.0);
-    await click('#th-list .ch-tile[data-id="forces"]');
-    await wait(0.8);
-    await moveTo('#th-article', 0.6);
-    await scrollEl('#th-article', 380, 2.6);
-    await wait(0.4);
-    await click('#th-side .opt[data-i="1"]');
-    await wait(1.4);
-
-    // ── 3. Локации (через главное меню)
+    // ── 2. Каталог: неподходящий тип — уведомление
     hideCaption();
-    await click('#head .logo-btn', { move: 0.8 });
-    await wait(1.0);
-    await click('#scr-menu .menu-item[data-to="locations"]', { move: 0.7 });
-    caption('6 локаций с разной географией', '03');
-    await wait(1.4);
-    await click('#loc-list .row[data-id="strait"]');
-    await wait(2.4);
-    await click('#loc-list .row[data-id="river"]');
-    await wait(2.4);
-    await click('#loc-list .row[data-id="gorge"]');
-    await wait(2.6);
-    await moveTo('#loc-details .prop.bad', 0.8);
-    await wait(1.0);
-    hideCaption(); // подпись этапа 03 не должна оставаться поверх конструктора
     await click('#scr-locations .txt-btn.primary');
-    await wait(1.0);
-
-    // ── 4. Конструктор: неверный выбор
-    caption('Выбор типа моста и нагрузки', '04');
-    await wait(0.6);
-    await click('#bridge-grid .tool[data-id="beam"]');
+    caption('Каталог: типология мостов по группам', '02');
+    await wait(1.4);
+    await click('#lib-list .row[data-id="beam"]');
     await wait(1.8);
-    await click('#build-right .load-opt[data-id="trucks"]');
-    await wait(0.6);
-    await click('#build-right .seg-opt[data-id="high"]', { move: 0.6 });
-    await wait(0.7);
+    await click('#lib-primary .txt-btn');
+    caption('Не тот мост — уведомление с причинами', '03');
+    await wait(1.2);
+    await moveTo('#notice-card ul', 0.9);
+    await wait(2.2);
+    // всё равно испытать: отказ в 3D подсвечен красным
+    await click('#notice [data-act="notice-go"]');
+    await wait(1.2);
+    caption('Испытание расчётом', '04');
     await click('#btn-calc');
-    caption('Расчёт и испытание нагрузкой', '05');
     await moveTo({ x: window.innerWidth * 0.5, y: window.innerHeight * 0.62 }, 1.0);
     await until(() => app.state.phase === 'result' && !app.isBusy());
     mark('fail');
-    caption('Мост не подходит — отказ подсвечен красным', '05');
+    caption('Балка не перекроет 168 м — отказ подсвечен красным', '04');
     await wait(2.6);
-    await moveTo('#risk .cf', 1.0);
+    await moveTo('#result .chk.fail', 1.0);
     await wait(1.4);
-    await moveTo('#result .chk.fail', 0.9);
-    await wait(1.6);
 
-    // ── 5. Исправление
+    // ── 3. Верный тип — висячий, как у Крымского моста
     await click('#ctrl .hud-btn.primary');
-    caption('Арочный мост на скальных берегах', '06');
-    await wait(1.2);
-    await click('#bridge-grid .tool[data-id="arch"]');
+    caption('Висячий мост: один пролёт без опор в русле', '05');
+    await wait(1.0);
+    await click('#bridge-grid .tool[data-id="suspension"]');
     await wait(2.2);
     await click('#btn-calc');
     await moveTo({ x: window.innerWidth * 0.48, y: window.innerHeight * 0.66 }, 1.0);
     await until(() => app.state.phase === 'result' && !app.isBusy());
     mark('success');
-    caption('Проверка пройдена — оценка решения', '06');
-    await wait(3.0);
-    await click('#btn-stress');
-    caption('Карта напряжений в элементах моста', '07');
-    // медленный облёт к фасаду арки (в сторону ущелья, а не в борт — иначе камеру закрывает рельеф)
-    engine.setOrbit(-0.035);
-    await wait(3.6);
+    caption('Так и построили Крымский мост (1938)', '05');
+    await wait(1.2);
+    await moveTo('#risk .proto', 1.0);
+    await wait(1.8);
+
+    // ── 4. Разбор кейса: почему другие схемы хуже
+    await click('#ctrl [data-act="analysis"]');
+    caption('Разбор кейса: почему другие схемы хуже', '06');
+    await wait(1.2);
+    await moveTo('#an-body .an-row.best', 1.0);
+    await wait(1.6);
+    await moveTo('#an-body .an-row[class*="fail"]:last-child', 1.0);
+    await wait(1.8);
+    await click('#analysis [data-act="analysis-close"]');
+    await wait(0.6);
+
+    // ── 5. Разборка моста в каталоге
+    hideCaption();
+    await click('#scr-build .menu-tab', { move: 0.8 });
+    await wait(1.0);
+    await click('#scr-menu .menu-item[data-to="library"]', { move: 0.7 });
+    await wait(1.0);
+    await click('#lib-list .row[data-id="cable"]');
+    await wait(2.0);
+    await click('#cr-explode');
+    caption('Разборка моста: опоры, конструкция, проезд, ванты', '07');
+    await wait(3.4);
+    await click('#cr-explode');
+    await wait(1.4);
+
+    // ── 6. Теория
+    await click('#tabs .sheet-tab[data-to="theory"]');
+    caption('Теория: глава «Мосты Москвы»', '08');
+    await wait(0.8);
+    await click('#th-list .ch-tile[data-id="moscow"]');
+    await wait(0.8);
+    await moveTo('#th-article', 0.6);
+    await scrollEl('#th-article', 520, 2.6);
+    await wait(0.4);
+    await click('#th-side .opt[data-i="0"]');
+    await wait(1.4);
     await hide();
     hideCaption();
 
-    // ── 6. Финал
+    // ── 7. Финал
     await animate(0.8, (k) => setUi(1 - k));
     app.go('menu');
     await wait(1.0);
@@ -260,20 +262,20 @@ export function runDemo(app, engine, { capture = false } = {}) {
     engine.flyTo(OUTRO_CAM.pos, OUTRO_CAM.target, 6, ease.out);
     await titleCard(
       TITLE(
-        'Электронный образовательный ресурс',
-        'От теории до расчёта',
+        'Электронный образовательный ресурс · Мосты Москвы',
+        'Построим мост, изучая реальные кейсы',
         `<div class="feats">
-           <span class="feat"><b>6</b>локаций</span>
-           <span class="feat"><b>${BRIDGES.length}</b>моделей мостов</span>
-           <span class="feat"><b>6</b>глав теории</span>
-           <span class="feat"><b>4</b>типа нагрузки</span>
+           <span class="feat"><b>${LOCATIONS.length}</b>кейсов</span>
+           <span class="feat"><b>${BRIDGES.length}</b>типов мостов</span>
+           <span class="feat"><b>${THEORY.length}</b>глав теории</span>
+           <span class="feat"><b>4</b>назначения</span>
          </div>`
       ),
       0,
-      '08'
+      '09'
     );
     await wait(5.0);
-    // в конце гаснет и заставка (она выше слоя затемнения), затем полсекунды чёрного кадра
+    // в конце гаснет и заставка (она выше слоя затемнения), затем полсекунды светлого кадра
     $('#titlecard').classList.remove('show');
     await app.fadeTo(1, 1.2);
     await wait(0.5);
