@@ -143,9 +143,9 @@ export function gridTexture() {
     512,
     512,
     (g, w, h) => {
-      g.fillStyle = '#0a0d13';
+      g.fillStyle = '#eef1f5';
       g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(62,109,211,.18)';
+      g.strokeStyle = 'rgba(70,90,120,.14)';
       g.lineWidth = 1;
       for (let i = 0; i <= w; i += 32) {
         g.beginPath();
@@ -157,7 +157,7 @@ export function gridTexture() {
         g.lineTo(w, i + 0.5);
         g.stroke();
       }
-      g.strokeStyle = 'rgba(62,109,211,.42)';
+      g.strokeStyle = 'rgba(70,90,120,.3)';
       g.lineWidth = 2;
       g.strokeRect(1, 1, w - 2, h - 2);
     },

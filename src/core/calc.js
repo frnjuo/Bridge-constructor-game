@@ -50,7 +50,7 @@ export function calculate(loc, bridge, load, intensityId = 'mid', alternatives =
   const intensity = INTENSITY.find((i) => i.id === intensityId) || INTENSITY[1];
   const layout = spanLayout(loc, bridge);
   const r = bridge.floating ? 0 : layout.effSpan / bridge.maxSpan;
-  const railK = load.id === 'rail' ? 1 / bridge.railFactor : 1;
+  const railK = load.rail ? 1 / bridge.railFactor : 1;
   const q = load.q * load.dyn * intensity.k;
   const qEff = q * railK;
   const capacity = (bridge.capacity * (1.15 - 0.35 * Math.min(r, 1.2))) / Math.max(1, r);
@@ -83,9 +83,9 @@ export function calculate(loc, bridge, load, intensityId = 'mid', alternatives =
     let fail = '';
     if (u > 1) {
       fail =
-        load.id === 'rail' && bridge.railFactor <= 0.5
+        load.rail && bridge.railFactor <= 0.5
           ? `${noun(bridge)} слишком гибкий для тяжёлых поездов: динамика состава перегружает конструкцию.`
-          : load.id === 'rail' && bridge.railFactor < 0.9
+          : load.rail && bridge.railFactor < 0.9
             ? `${noun(bridge)} не рассчитан на такую нагрузку от поездов: динамика тяжёлого состава перегружает пролётное строение.`
             : `Погонная нагрузка ${fmt(q, 1)}${NB}кН/м превышает несущую способность пролётного строения (${fmt(capacity / railK, 1)}${NB}кН/м).`;
     }
@@ -95,7 +95,7 @@ export function calculate(loc, bridge, load, intensityId = 'mid', alternatives =
   // 3. Жёсткость (прогиб)
   {
     const u = (qEff / bridge.capacity) * (0.55 + 0.6 * Math.min(r, 3)) * (bridge.floating ? 1 : 1);
-    const limit = load.id === 'rail' ? 600 : 400;
+    const limit = load.rail ? 600 : 400;
     const ratio = Math.round(limit / Math.max(u, 0.05));
     const text = `Прогиб ≈ L/${fmt(ratio)} при допустимом L/${limit}.`;
     const fail = u > 1 ? `Прогиб в середине пролёта (L/${fmt(ratio)}) больше допустимого L/${limit} — мост «провисает».` : '';
@@ -204,12 +204,19 @@ export function calculate(loc, bridge, load, intensityId = 'mid', alternatives =
     });
   }
 
+  // 8. Технологии эпохи: схема должна уже существовать в год постройки
+  if (loc.year && bridge.since && loc.year < bridge.since)
+    checks.push({ id: 'era', name: 'Технологии эпохи', u: 2, text: '', fail: `В ${loc.year} году ${bridge.sinceNote}`, theory: 'history' });
+
+  // 9. Условия кейса, которые расчёт не описывает (назначение моста, город, движение)
+  if (loc.reject?.[bridge.id]) checks.push({ id: 'case', name: 'Условия задачи', u: 1.6, text: '', fail: loc.reject[bridge.id], theory: 'types' });
+
   const maxU = Math.max(...checks.map((c) => c.u));
   const status = maxU > 1 ? 'fail' : maxU > 0.8 ? 'warn' : 'ok';
   const safety = 1 / Math.max(maxU, 0.01);
   const worst = checks.reduce((a, c) => (c.u > a.u ? c : a), checks[0]);
 
-  const loadCost = { ped: 0.6, cars: 1, trucks: 1.2, rail: 1.4 }[load.id];
+  const loadCost = { ped: 0.6, cars: 1, trucks: 1.2, metro: 1.5, rail: 1.4 }[load.id] ?? 1;
   const cost = loc.span * bridge.costPerM * loadCost; // млн руб.
   const ideal = loc.ideal.includes(bridge.id);
 
@@ -220,8 +227,9 @@ export function calculate(loc, bridge, load, intensityId = 'mid', alternatives =
   if (status === 'fail') verdict = worst.fail || 'Конструкция не проходит проверку.';
   else if (status === 'warn')
     verdict = `Все проверки пройдены, но по проверке «${worst.name.toLowerCase()}» запас почти исчерпан: ${Math.round(worst.u * 100)}% от допустимого.`;
-  else if (ideal) verdict = `${bridge.full} — оптимальное решение для этой местности.`;
-  else if (!alternatives) verdict = 'Мост выдержит нагрузку, но для этой местности есть более рациональное решение.';
+  else if (ideal) verdict = `${bridge.full} — оптимальное решение для этой задачи.`;
+  else if (loc.notes?.[bridge.id]) verdict = `Мост выдержит нагрузку, но для этой задачи он хуже: ${lower(loc.notes[bridge.id])}`;
+  else if (!alternatives) verdict = 'Мост выдержит нагрузку, но для этой задачи есть более рациональное решение.';
   else {
     // есть ли среди оптимальных для местности схем такая, что выдержит ту же нагрузку
     const better = BRIDGES.filter((b) => loc.ideal.includes(b.id))
@@ -229,10 +237,10 @@ export function calculate(loc, bridge, load, intensityId = 'mid', alternatives =
       .filter((x) => x.r.status !== 'fail')
       .sort((a, b) => a.r.cost - b.r.cost);
     if (!better.length)
-      verdict = `Мост выдержит нагрузку. Оптимальные для этой местности схемы с ней не справятся — здесь это хорошее решение.`;
+      verdict = `Мост выдержит нагрузку. Оптимальные для этой задачи схемы с ней не справятся — здесь это хорошее решение.`;
     else if (better[0].r.cost < cost)
       verdict = `Мост выдержит нагрузку, но есть решение рациональнее и дешевле — ${lower(noun(better[0].b))}.`;
-    else verdict = `Мост выдержит нагрузку, но для этой местности рациональнее ${lower(noun(better[0].b))}.`;
+    else verdict = `Мост выдержит нагрузку, но для этой задачи рациональнее ${lower(noun(better[0].b))}.`;
   }
 
   // заголовок результата зависит от того, какая проверка не пройдена
@@ -242,8 +250,8 @@ export function calculate(loc, bridge, load, intensityId = 'mid', alternatives =
     if (worst.id === 'fairway') {
       title = 'Мост перекрывает судовой ход';
       short = 'Не годится';
-    } else if (worst.id === 'span' || worst.id === 'ground') {
-      title = 'Схема не подходит для этой местности';
+    } else if (['span', 'ground', 'era', 'case'].includes(worst.id)) {
+      title = 'Схема не подходит для этой задачи';
       short = 'Не подходит';
     }
   }

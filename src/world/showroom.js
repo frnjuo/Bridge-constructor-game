@@ -35,27 +35,27 @@ export function createShowroom(renderer) {
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.4;
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0x6fb6ff, 1.4);
+  const rim = new THREE.DirectionalLight(0xe4ecf7, 0.9);
   rim.position.set(-140, 60, -120);
   scene.add(rim);
-  scene.add(new THREE.HemisphereLight(0xaed0ff, 0x1a2230, 0.7));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc3ccd7, 1.0));
 
   const grid = gridTexture().clone();
   grid.needsUpdate = true;
   grid.repeat.set(40, 40);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(1600, 1600),
-    new THREE.MeshStandardMaterial({ map: grid, roughness: 0.9, metalness: 0, color: 0xb8c8de })
+    new THREE.MeshStandardMaterial({ map: grid, roughness: 0.95, metalness: 0, color: 0xffffff })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.6;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const podMat = new THREE.MeshStandardMaterial({ color: 0x1b2b40, roughness: 0.6, metalness: 0.25 });
-  const edgeMat = new THREE.MeshStandardMaterial({ color: 0x2aa1ff, emissive: 0x2aa1ff, emissiveIntensity: 0.7 });
-  const waterMat = new THREE.MeshStandardMaterial({ color: 0x061a30, roughness: 0.8, metalness: 0.0 });
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.9 });
+  const podMat = new THREE.MeshStandardMaterial({ color: 0xe9ecf0, roughness: 0.8, metalness: 0 });
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0x8c9aad, roughness: 0.6 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x9dbcd6, roughness: 0.5, metalness: 0.0 });
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0xa9b0ba, roughness: 0.9 });
   const water = new THREE.Mesh(new THREE.BoxGeometry(S + 2, 0.6, 70), waterMat);
   water.position.set(0, 0.1, 0);
   scene.add(water);

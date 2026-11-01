@@ -12,21 +12,22 @@ import { fbm, sstep, clamp, lerp, mulberry32, perlin } from './noise.js';
 import { gridTexture, strataTexture, laneTexture, railTexture } from './textures.js';
 
 // ───────── палитра макета (см. docs/style-guide-v2.md, раздел 7)
+// 4.0: белый архитектурный макет на светлом столе (3.0 — тёмная студия, см. versions/v3-sinka-shtamp)
 const COL = {
-  bg: 0x07090d,
-  bed: 0x1a2130, // дно под водой
-  land: 0x2b3240, // верх суши
-  high: 0x414a5c, // верхние уступы
-  rock: 0x3a4252, // скальные стенки уступов
-  side: 0x3d475c, // борта плиты (вместе с текстурой слоёв дают ≈ #1E2430)
-  road: 0x1d222b, // полотно подъезда
-  tree: 0x3a4a5a,
-  block: 0x353d4c, // кварталы и дома
-  roof: 0x495366,
-  hull: 0x46505f,
-  light: 0x8c96a8,
-  rim: 0x3e6dd3,
-  water: 0x0e2546,
+  bg: 0xeef0f3,
+  bed: 0xb3c3d2, // дно под водой
+  land: 0xf4f5f7, // верх суши
+  high: 0xeceff2, // верхние уступы
+  rock: 0xdde1e7, // стенки уступов
+  side: 0xd6dbe2, // борта плиты
+  road: 0xa9b0ba, // полотно подъезда
+  tree: 0xcdd6d1,
+  block: 0xe8ebef, // кварталы и дома
+  roof: 0xd2d8df,
+  hull: 0xbac3ce,
+  light: 0xffffff,
+  rim: 0x8c9aad,
+  water: 0x9dbcd6,
 };
 
 // Отметки уступов: base…to с шагом step
@@ -556,7 +557,7 @@ function canalDecor(ctx) {
     }
   instanced(scene, BOX, items, propMat({ roughness: 0.9 }));
   // светящиеся кромки набережных (как у подиумов в библиотеке)
-  const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.rim).multiplyScalar(1.5) });
+  const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.rim) });
   for (const s of [-1, 1]) {
     const e = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 2 * Z), edgeMat);
     e.position.set(s * (half + 0.3), bankY + 0.02, 0);
@@ -783,7 +784,7 @@ function approachRoads(scene, F, roadY, S, W, X) {
 
 // Студийный «горизонт»: купол с тёмно-синим свечением у линии горизонта, переходящим в фон #07090D
 // кверху. Цвет у горизонта совпадает с цветом тумана — дальний пол сетки плавно уходит в свечение.
-export const SKY = { top: 0x07090d, horizon: 0x111d33 };
+export const SKY = { top: 0xf6f7f9, horizon: 0xdfe5ec };
 export function studioSky({ top = SKY.top, horizon = SKY.horizon } = {}) {
   const mat = new THREE.ShaderMaterial({
     uniforms: { cTop: { value: new THREE.Color(top) }, cHor: { value: new THREE.Color(horizon) } },
@@ -828,7 +829,7 @@ function studioEnv(renderer) {
 
 export function createLocationWorld(loc, renderer) {
   const sc = loc.scene;
-  const look = LOOK[sc.kind];
+  const look = { ...LOOK[sc.kind], ...(sc.look || {}) }; // кейс может переопределить вид воды
   const S = sc.span;
   const D = sc.deckY;
   const W = look.W;
@@ -852,7 +853,7 @@ export function createLocationWorld(loc, renderer) {
   const tile = Math.max(40, Math.round(Rd / 6 / 10) * 10);
   const floorSize = Rd * 14;
   grid.repeat.set(floorSize / tile, floorSize / tile);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSize, floorSize), new THREE.MeshStandardMaterial({ map: grid, roughness: 0.9, metalness: 0, color: 0xb8c8de }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSize, floorSize), new THREE.MeshStandardMaterial({ map: grid, roughness: 0.95, metalness: 0, color: 0xffffff }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = look.base - 0.05;
   floor.receiveShadow = true;
@@ -874,10 +875,10 @@ export function createLocationWorld(loc, renderer) {
   // тень не в полную черноту: на ступенчатых стенах тень моста иначе читается как прорези в рельефе
   key.shadow.intensity = 0.55;
   scene.add(key, key.target);
-  const rim = new THREE.DirectionalLight(0x6fb6ff, 1.1);
+  const rim = new THREE.DirectionalLight(0xe4ecf7, 0.8);
   rim.position.set(-Math.sin(az) * 140, 70, -Math.cos(az) * 140);
   scene.add(rim);
-  scene.add(new THREE.HemisphereLight(0xaed0ff, 0x1a2230, 0.42));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc3ccd7, 0.9));
 
   // рельеф: гладкая функция + коридор подъезда, выровненный к отметке проезда
   const base = makeBase(sc.kind, S, bankY);
@@ -935,10 +936,10 @@ export function createLocationWorld(loc, renderer) {
   const sides = new THREE.Mesh(slab.side, new THREE.MeshStandardMaterial({ color: COL.side, map: strata, roughness: 0.95 }));
   sides.receiveShadow = false;
   scene.add(sides);
-  scene.add(new THREE.Mesh(slab.rim, new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.rim).multiplyScalar(1.6) })));
+  scene.add(new THREE.Mesh(slab.rim, new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.rim) })));
 
   const water = createWater({
-    x0: -X + 0.02, x1: X - 0.02, z0: -Z + 0.02, z1: Z - 0.02, y: waterY, color: COL.water,
+    x0: -X + 0.02, x1: X - 0.02, z0: -Z + 0.02, z1: Z - 0.02, y: waterY, color: COL.water, sheen: 0xc8dcec, line: 0xffffff, opacity: 0.9,
     flowSpeed: look.flow.speed, density: look.flow.density, lane: look.flow.lane, sides: slab.water,
   });
   scene.add(water);

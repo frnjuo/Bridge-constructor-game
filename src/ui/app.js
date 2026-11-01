@@ -4,8 +4,8 @@
 // кадр с угловыми метками и размерной линией, штамп HUD с кнопкой «Рассчитать».
 import * as THREE from 'three';
 import { icon, injectSprite, LOGO_MARK } from './icons.js';
-import { LOCATIONS, GROUND, locationById } from '../data/locations.js';
-import { BRIDGES, bridgeById } from '../data/bridges.js';
+import { LOCATIONS, GROUND, PURPOSES, locationById, purposeById } from '../data/locations.js';
+import { BRIDGES, GROUPS, bridgeById } from '../data/bridges.js';
 import { LOADS, INTENSITY, loadById } from '../data/loads.js';
 import { THEORY, theoryById } from '../data/theory.js';
 import { calculate, fmt, fmtFlow, plural, BALL, formatCost, STATUS } from '../core/calc.js';
@@ -21,7 +21,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
-const STORAGE_KEY = 'mostostroy-progress-v1';
+const STORAGE_KEY = 'mostostroy-progress-v4';
 const THEORY_KEY = 'mostostroy-theory-v1';
 
 // пройденные главы и ответы теста (только существующие главы)
@@ -59,14 +59,18 @@ const rowsHead = (...cols) => `<div class="rows-head">${cols.map((c) => `<span>$
 const dimLine = (t) => `<div class="dim"><s class="l"></s><s class="r"></s><b></b><b></b><span>${t}</span></div>`;
 
 // Ракурс главного меню: висячий мост пролива в нижней трети кадра, над ним — название и меню
-export const MENU_CAM = { pos: new THREE.Vector3(-70, 84, 300), target: new THREE.Vector3(0, 118, 0) };
+// главное меню: Крымский мост над Москвой-рекой (кейс «Садовое кольцо»)
+export const MENU_CAM = { pos: new THREE.Vector3(-34, 22, 132), target: new THREE.Vector3(6, 34, 0) };
+const MENU_CASE = 'krymsky';
+// поезда метро на макете — тот же состав, что и для железной дороги
+const trafficKind = (load) => (load.rail ? 'rail' : load.id);
 
 // кадр конструктора (rem): отступ от колонок, верх и низ, длина угловых меток, вынос размерной линии
 const FRAME = { x: 2.5, top: 6.2, bottom: 11, a: 3, dim: 1.5 };
 // номера листов в штампе (06 — настройки)
 const SHEET = { menu: '01', locations: '02', library: '03', theory: '04', build: '05' };
 const CALC_STEPS = ['Сбор нагрузок', 'Статический расчёт', 'Проверка прочности', 'Прогиб и жёсткость', 'Ветер и сейсмика', 'Основания и опоры'];
-const STAGES = ['Локация', 'Тип моста', 'Нагрузка', 'Расчёт'];
+const STAGES = ['Кейс', 'Тип моста', 'Нагрузка', 'Расчёт'];
 
 // Настройки (оформление как в референсе: категории карточками и строки параметров).
 // Значения строк — в PREFS_DEFAULT; правки копятся в черновике и вступают в силу по «Применить».
@@ -151,7 +155,7 @@ export function createApp(engine, { demo = false } = {}) {
 
   const state = {
     screen: null,
-    locId: 'gorge',
+    locId: 'krymsky',
     bridgeId: null,
     loadId: 'trucks',
     intensity: 'mid',
@@ -164,7 +168,9 @@ export function createApp(engine, { demo = false } = {}) {
     // в презентации и на скриншотах первая глава уже пройдена (с верным ответом в тесте)
     quiz: demo ? { history: theoryById('history').quiz.answer } : loadTheory().quiz,
     read: new Set(demo ? ['history'] : loadTheory().read),
-    progress: demo ? { canal: 3, river: 2 } : loadProgress(),
+    progress: demo ? { ped: 3, mck: 2 } : loadProgress(),
+    pickFor: null, // кейс, для которого игрок выбирает тип моста в каталоге
+    libExplode: false,
     backTo: 'menu',
     setCat: 'graphics',
     prefs: demo ? { ...PREFS_DEFAULT } : loadPrefs(),
@@ -232,11 +238,11 @@ export function createApp(engine, { demo = false } = {}) {
     <div class="screen" id="scr-menu">
       <div class="scrim"></div>
       <div class="menu-center">
-        <div class="menu-kicker">Электронный образовательный ресурс</div>
-        <div class="menu-head"><div class="wordmark menu-word">Мостострой</div>${dimLine('3D-симулятор инженера-мостостроителя')}</div>
+        <div class="menu-kicker">Электронный образовательный ресурс · Мосты Москвы</div>
+        <div class="menu-head"><div class="wordmark menu-word">Мостострой</div>${dimLine('Типология мостов на реальных московских кейсах')}</div>
         <nav class="menu-list">
-          <button class="menu-item" data-act="go" data-to="locations">Строительство<span class="mi-note">${LOCATIONS.length} ${plural(LOCATIONS.length, ['локация', 'локации', 'локаций'])}</span></button>
-          <button class="menu-item" data-act="go" data-to="library">Библиотека мостов<span class="mi-note">${BRIDGES.length} ${plural(BRIDGES.length, ['модель', 'модели', 'моделей'])}</span></button>
+          <button class="menu-item" data-act="go" data-to="locations">Кейсы<span class="mi-note">${LOCATIONS.length} ${plural(LOCATIONS.length, ['кейс', 'кейса', 'кейсов'])}</span></button>
+          <button class="menu-item" data-act="go" data-to="library">Каталог мостов<span class="mi-note">${BRIDGES.length} ${plural(BRIDGES.length, ['тип', 'типа', 'типов'])}</span></button>
           <button class="menu-item" data-act="go" data-to="theory">Теория<span class="mi-note">${THEORY.length} ${plural(THEORY.length, ['глава', 'главы', 'глав'])}</span></button>
           <button class="menu-item" data-act="settings">Настройки<span class="mi-note">—</span></button>
         </nav>
@@ -248,14 +254,15 @@ export function createApp(engine, { demo = false } = {}) {
       <div class="side-l rows scroll" id="loc-list"></div>
       <div class="side-r props" id="loc-details"></div>
       ${viewHint}
-      <div class="foot">${footBack()}${primary('data-act="build"', 'Начать строительство')}</div>
+      <div class="foot">${footBack()}${primary('data-act="pick-start"', 'Выбрать тип моста')}</div>
     </div>
 
     <div class="screen" id="scr-library">
       <div class="side-l rows scroll" id="lib-list"></div>
       <div class="side-r props" id="lib-details"></div>
+      <div class="explode-labels" id="explode-labels"></div>
       ${viewHint}
-      <div class="foot">${footBack()}${primary('data-act="lib-theory"', 'Подробнее в теории')}</div>
+      <div class="foot">${footBack()}<span id="lib-primary">${primary('data-act="lib-theory"', 'Подробнее в теории')}</span></div>
     </div>
 
     <div class="screen" id="scr-theory">
@@ -286,8 +293,8 @@ export function createApp(engine, { demo = false } = {}) {
     </div>
 
     <nav class="tabs hidden" id="tabs" aria-label="Разделы">${[
-      ['locations', 'Строительство'],
-      ['library', 'Библиотека мостов'],
+      ['locations', 'Кейсы'],
+      ['library', 'Каталог мостов'],
       ['theory', 'Теория'],
     ]
       .map(([to, t]) => `<button class="sheet-tab" data-act="go" data-to="${to}"><i>${SHEET[to]}</i><span>${t}</span></button>`)
@@ -309,6 +316,16 @@ export function createApp(engine, { demo = false } = {}) {
       <div class="set-cats" id="set-cats"></div>
       <div class="set-body"><div class="set-rows" id="set-rows"></div><div class="set-info" id="set-info"></div></div>
       <div class="foot">${footBack('settings-close')}${primary('data-act="settings-apply"', 'Применить')}</div>
+    </div>
+    <div class="notice-wrap" id="notice"><div class="notice risk fail" id="notice-card"></div></div>
+    <div class="modal-wrap" id="analysis">
+      <header class="head">
+        <div class="corner-logo">${LOGO_MARK}</div>
+        <div class="crumbs" id="an-crumbs"></div>
+        <div class="tb-sheet">Лист<b>07 / 07</b></div>
+      </header>
+      <div class="an-body" id="an-body"></div>
+      <div class="foot">${footBack('analysis-close')}${primary('data-act="analysis-next"', 'Следующий кейс')}</div>
     </div>`;
 
   vignette = $('#vignette');
@@ -368,6 +385,39 @@ export function createApp(engine, { demo = false } = {}) {
         break;
       case 'build':
         go('build');
+        break;
+      case 'pick-start':
+        // из кейса — в каталог: тип моста выбирается для этого кейса
+        state.pickFor = state.locId;
+        go('library');
+        break;
+      case 'pick':
+        pickBridge(state.libBridge);
+        break;
+      case 'pick-cancel':
+        state.pickFor = null;
+        renderLibrary();
+        break;
+      case 'notice-close':
+        closeNotice();
+        break;
+      case 'notice-go':
+        closeNotice();
+        buildCase(state.pickFor || state.locId, d.id);
+        break;
+      case 'lib-explode':
+        toggleExplode();
+        break;
+      case 'analysis':
+        openAnalysis();
+        break;
+      case 'analysis-close':
+        $('#analysis').classList.remove('show');
+        document.activeElement?.blur();
+        break;
+      case 'analysis-next':
+        $('#analysis').classList.remove('show');
+        nextLocation();
         break;
       case 'lib':
         selectLibBridge(d.id);
@@ -454,7 +504,13 @@ export function createApp(engine, { demo = false } = {}) {
   // Esc — «Назад» (в штампе), «Меню» в конструкторе или закрыть настройки, как подписано на клавише
   window.addEventListener('keydown', (e) => {
     if (demo || e.key !== 'Escape' || e.repeat || busy || transitioning) return;
-    ($('#settings.show [data-act="settings-close"]') || $('.screen.active .foot .txt-btn:not(.primary)') || $('.screen.active .menu-tab'))?.click();
+    (
+      $('#notice.show [data-act="notice-close"]') ||
+      $('#analysis.show [data-act="analysis-close"]') ||
+      $('#settings.show [data-act="settings-close"]') ||
+      $('.screen.active .foot .txt-btn:not(.primary)') ||
+      $('.screen.active .menu-tab')
+    )?.click();
   });
 
   // ползунки настроек: щелчок или перетаскивание по строке задаёт значение
@@ -746,8 +802,13 @@ export function createApp(engine, { demo = false } = {}) {
     // в теорию по закладке раздела — «Назад» ведёт в меню, как из других разделов; по ссылке «Подробнее» — обратно
     if (screen === 'theory' && prev !== 'theory') state.backTo = !opts.tab && ['library', 'build', 'locations'].includes(prev) ? prev : 'menu';
     $('#settings').classList.remove('show');
+    $('#analysis').classList.remove('show');
+    closeNotice();
+    if (screen !== 'library' && state.libExplode) setExplode(false, true);
+    // выбор типа для кейса заканчивается, когда игрок уходит из каталога не в конструктор
+    if (!['library', 'build', 'theory'].includes(screen)) state.pickFor = null;
     // смена 3D-сцены: сначала затемнение, потом новый интерфейс — иначе он мелькает поверх старой сцены
-    const target = { menu: worlds.get('strait'), locations: worlds.get(state.locId), build: worlds.get(state.locId), library: showroom }[screen];
+    const target = { menu: worlds.get(MENU_CASE), locations: worlds.get(state.locId), build: worlds.get(state.locId), library: showroom }[screen];
     if (prev !== null && screen !== 'theory' && (!target || target !== engine.world)) {
       transitioning = true;
       await fadeTo(1, 0.3);
@@ -758,7 +819,7 @@ export function createApp(engine, { demo = false } = {}) {
     // закладки разделов: переход между строительством, библиотекой и теорией без главного меню
     $('#tabs').classList.toggle('hidden', !['locations', 'library', 'theory'].includes(screen));
     $$('#tabs .sheet-tab').forEach((b) => b.classList.toggle('active', b.dataset.to === screen));
-    $('#tb-sheet').textContent = `${SHEET[screen] ?? '—'} / 06`;
+    $('#tb-sheet').textContent = `${SHEET[screen] ?? '—'} / 07`;
     refreshHeader();
     if (screen !== 'build') {
       state.phase = 'setup';
@@ -810,7 +871,7 @@ export function createApp(engine, { demo = false } = {}) {
     fx.mode = res.status;
     fx.t0 = clock.now - 5;
     bridgeUniforms.uDefAmp.value = state.resultAmp || 0;
-    engine.world.startTraffic(load.id);
+    engine.world.startTraffic(trafficKind(load));
     if (res.status === 'fail') engine.world.traffic.speedK = 0;
     updateShift();
   }
@@ -819,7 +880,7 @@ export function createApp(engine, { demo = false } = {}) {
     let w;
     let cam;
     if (kind === 'menu') {
-      w = getWorld('strait');
+      w = getWorld(MENU_CASE);
       w.setBridge('suspension', 1, bridgeById('suspension').color);
       w.setSurface('road');
       w.startTraffic('cars');
@@ -840,7 +901,7 @@ export function createApp(engine, { demo = false } = {}) {
         const b = bridgeById(state.bridgeId);
         w.setBridge(b.id, spanLayout(w.loc, b).spans, b.color);
       } else w.clearBridge();
-      w.setSurface(state.loadId === 'rail' ? 'rail' : 'road');
+      w.setSurface(loadById(state.loadId).rail ? 'rail' : 'road');
       cam = buildCam(1, w);
     }
     const sameWorld = engine.world === w;
@@ -885,49 +946,63 @@ export function createApp(engine, { demo = false } = {}) {
   function renderMenu() {
     const done = Object.keys(state.progress).length;
     const sep = '<span class="sep">/</span>';
-    $('#menu-stats').innerHTML = `<span class="nw">${rank()}</span>${sep}<span class="nw">Звёзды <b>${totalStars()}/${LOCATIONS.length * 3}</b></span>${sep}<span class="nw">Локации <b>${done}/${LOCATIONS.length}</b></span>${sep}<span class="nw">Теория <b>${state.read.size}/${THEORY.length}</b></span>`;
+    $('#menu-stats').innerHTML = `<span class="nw">${rank()}</span>${sep}<span class="nw">Звёзды <b>${totalStars()}/${LOCATIONS.length * 3}</b></span>${sep}<span class="nw">Кейсы <b>${done}/${LOCATIONS.length}</b></span>${sep}<span class="nw">Теория <b>${state.read.size}/${THEORY.length}</b></span>`;
   }
 
   // ────────────────────────────── локации
   function renderLocations() {
-    setCrumbs('Строительство', 'Выбор локации');
-    // список — ведомость: строка заголовков и графа «Поз.»
-    $('#loc-list').innerHTML = rowsHead('Поз.', 'Наименование', 'L, м · оценка') + LOCATIONS.map(
-      (l, i) => `
+    setCrumbs('Кейсы', 'Выбор кейса');
+    // ведомость кейсов по назначению моста: пешеходный, железнодорожный, метромост, автомобильный
+    let n = 0;
+    $('#loc-list').innerHTML =
+      rowsHead('Поз.', 'Кейс', 'L, м · оценка') +
+      PURPOSES.map((p) => {
+        const items = LOCATIONS.filter((l) => l.purpose === p.id);
+        return `<div class="rows-group">${icon(p.icon)}<span>${p.name}</span><i>${items.length}</i></div>${items
+          .map(
+            (l) => `
       <div class="row ${l.id === state.locId ? 'active' : ''}" data-act="loc" data-id="${l.id}">
         <span class="row-ic">${icon(l.icon)}</span>
         <div class="row-main">
-          <div class="row-num">${num2(i)}</div>
+          <div class="row-num">${num2(n++)}</div>
           <div class="row-title">${l.name}</div>
+          <div class="row-place">${l.place}</div>
           <div class="row-desc"><div><p class="caps">${l.brief}</p></div></div>
         </div>
         <div class="row-meta"><span>${fmt(l.span)} <span class="nc">м</span></span>${starsHtml(state.progress[l.id] || 0)}</div>
       </div>`
-    ).join('');
+          )
+          .join('')}`;
+      }).join('');
     renderLocDetails();
   }
 
   function renderLocDetails() {
     const l = locationById(state.locId);
+    const load = loadById(l.load);
     const piers = l.maxPiers === 0 ? `${icon('warning')}нельзя` : `до ${l.maxPiers}`;
+    const solved = (state.progress[l.id] || 0) > 0;
     $('#loc-details').innerHTML = `
       <div class="props-head">
-        <div class="kicker">Условия строительства</div>
+        <div class="kicker">Кейс · ${purposeById(l.purpose).name}</div>
         <h2 class="props-title">${l.name}</h2>
-        <div class="props-sub props-split"><span>${l.region}</span><span class="nw">Сложность${diffHtml(l.difficulty)}</span></div>
+        <div class="props-sub props-split"><span>${l.place}</span><span class="nw">Сложность${diffHtml(l.difficulty)}</span></div>
       </div>
       <div class="props-body">
-        <div class="sec">Параметры местности</div>
+        <div class="sec">Задача</div>
+        <p class="txt">${l.task}</p>
+        <div class="sec">Нагрузка</div>
+        ${prop(load.name, fmt(load.q * load.dyn, 1), 'кН/м', { cls: 'hi long' })}
+        <p class="q-note">${l.loadInfo}</p>
+        <div class="sec">Условия</div>
         ${prop('Ширина препятствия', fmt(l.span), 'м')}
-        ${prop('Высота над водой', fmt(l.height, Number.isInteger(l.height) ? 0 : 1), 'м')}
-        ${prop('Скорость течения', fmtFlow(l.flow), 'м/с')}
-        ${prop('Расчётный ветер', fmt(l.wind), 'м/с')}
-        ${prop('Сейсмичность', l.seismic ? fmt(l.seismic) : 'нет', l.seismic ? plural(l.seismic, BALL) : '')}
-        ${prop('Грунт основания', GROUND[l.ground].short)}
         ${prop('Промежу&shy;точные опоры', piers, '', { cls: l.maxPiers === 0 ? 'bad' : '' })}
         ${prop('Судовой ход', l.fairway ? fmt(l.fairway) : 'нет', l.fairway ? 'м' : '')}
-        <div class="sec">Задание</div>
-        <p class="txt">${l.task}</p>
+        ${prop('Грунт основания', GROUND[l.ground].short)}
+        ${prop('Расчётный ветер', fmt(l.wind), 'м/с')}
+        ${prop('Год постройки', String(l.year))}
+        <div class="sec">Прототип в Москве</div>
+        ${solved ? `<p class="txt"><b>${l.real.name}</b> · ${l.real.year}</p>` : `<p class="txt muted">${icon('lock')}Откроется после расчёта — сначала решите кейс сами.</p>`}
       </div>`;
     markClip($('#loc-details'));
   }
@@ -943,32 +1018,47 @@ export function createApp(engine, { demo = false } = {}) {
 
   // ────────────────────────────── библиотека
   function renderLibrary() {
-    $('#lib-list').innerHTML = rowsHead('Поз.', 'Тип моста', 'Пролёт в игре') + BRIDGES.map(
-      (b, i) => `
+    const pick = state.pickFor && locationById(state.pickFor);
+    // каталог — типология по группам: балочные, рамные, арочные, висячие и вантовые, особые
+    let n = 0;
+    $('#lib-list').innerHTML =
+      (pick
+        ? `<div class="pick-banner"><div><small>Выбор типа для кейса</small><b>${pick.name}</b></div><button class="pb-x" data-act="pick-cancel" title="Выйти из выбора">${icon('close')}</button></div>`
+        : '') +
+      rowsHead('Поз.', 'Тип моста', 'Пролёт в игре') +
+      GROUPS.map((g) => {
+        const items = BRIDGES.filter((b) => b.group === g.id);
+        return `<div class="rows-group" title="${g.note}"><span>${g.name}</span><i>${items.length}</i></div>${items
+          .map(
+            (b) => `
       <div class="row ${b.id === state.libBridge ? 'active' : ''}" data-act="lib" data-id="${b.id}">
         <span class="row-ic">${icon(b.icon)}</span>
         <div class="row-main">
-          <div class="row-num">${num2(i)}</div>
+          <div class="row-num">${num2(n++)}</div>
           <div class="row-title">${b.name}</div>
           <div class="row-desc"><div><p class="caps">${b.summary}</p></div></div>
         </div>
         <div class="row-meta"><span>${b.floating ? 'на воде' : `до ${fmt(b.maxSpan)} <span class="nc">м</span>`}</span></div>
       </div>`
-    ).join('');
+          )
+          .join('')}`;
+      }).join('');
+    $('#lib-primary').innerHTML = pick ? primary('data-act="pick"', 'Выбрать для кейса') : primary('data-act="lib-theory"', 'Подробнее в теории');
     renderLibDetails();
   }
 
   function renderLibDetails() {
     const b = bridgeById(state.libBridge);
     const i = BRIDGES.indexOf(b);
-    setCrumbs('Библиотека мостов', b.name);
+    setCrumbs(state.pickFor ? `Каталог · ${locationById(state.pickFor).name}` : 'Каталог мостов', b.name);
     const spanK = b.floating ? 1 : Math.log10(b.maxSpan / 30) / Math.log10(2000 / 30);
     $('#lib-details').innerHTML = `
       <div class="props-head">
-        <div class="kicker">Модель ${num2(i).slice(0, 2)} / ${String(BRIDGES.length).padStart(2, '0')}</div>
+        <div class="kicker">Тип ${num2(i).slice(0, 2)} / ${String(BRIDGES.length).padStart(2, '0')} · ${GROUPS.find((g) => g.id === b.group).name}</div>
         <h2 class="props-title sm">${b.full}</h2>
         <div class="props-sub">${b.material}</div>
         <div class="check-row ${state.libForces ? 'on' : ''}" data-act="lib-forces"><span class="box">${icon('check')}</span>Схема усилий<span class="cr-note">слой</span></div>
+        <div class="check-row ${state.libExplode ? 'on' : ''}" data-act="lib-explode" id="cr-explode"><span class="box">${icon('check')}</span>Разборка моста<span class="cr-note">по слоям</span></div>
         <div class="legend-in ${state.libForces ? '' : 'hidden'}" id="lib-legend">
           <span><i class="sw c"></i>Сжатие</span>
           <span><i class="sw t"></i>Растяжение</span>
@@ -987,7 +1077,9 @@ export function createApp(engine, { demo = false } = {}) {
         <ul class="plist">${b.pros.map((p) => `<li>${p}</li>`).join('')}</ul>
         <div class="sec">Ограничения</div>
         <ul class="plist minus">${b.cons.map((p) => `<li>${p}</li>`).join('')}</ul>
-        <div class="sec">Примеры</div>
+        <div class="sec">В Москве</div>
+        <p class="txt">${b.moscow || 'В Москве такой мост не встречается.'}</p>
+        <div class="sec">Примеры в мире</div>
         <p class="txt">${b.examples.join(' · ')}</p>
       </div>`;
     markClip($('#lib-details'));
@@ -1000,10 +1092,83 @@ export function createApp(engine, { demo = false } = {}) {
     const room = getRoom();
     const b = bridgeById(id);
     const built = room.setBridge(id, b.color);
+    if (state.libExplode) {
+      built.explode?.(1);
+      renderExplodeLabels();
+    }
     const cam = libCam(room);
     engine.flyTo(cam.pos, cam.target, 1.2);
     viewLimits(room, cam, false);
     await reveal(built, 1.3);
+  }
+
+  // Разборка: опоры, несущая конструкция, канаты и проезжая часть расходятся по высоте с подписями
+  function setExplode(on, instant = false) {
+    state.libExplode = on;
+    $('#cr-explode')?.classList.toggle('on', on);
+    const br = getRoom().bridge;
+    if (!br?.explode) return;
+    const k0 = br.explodeK ?? 0;
+    if (instant) br.explode(on ? 1 : 0);
+    else animate(1.1, (k) => br.explode(lerp(k0, on ? 1 : 0, k)), ease.inOut);
+    renderExplodeLabels();
+    $('#explode-labels').classList.toggle('show', on);
+  }
+  function renderExplodeLabels() {
+    const br = getRoom().bridge;
+    $('#explode-labels').innerHTML = (br?.layerAnchors?.() || []).map((a, i) => `<div class="xl" data-layer="${a.id}"><i>${i + 1}</i>${a.name}</div>`).join('');
+  }
+  // подписи слоёв следуют за моделью (в кадре — правый край каждого слоя)
+  const _v = new THREE.Vector3();
+  function placeExplodeLabels() {
+    const br = getRoom().bridge;
+    if (!br?.layerAnchors) return;
+    const els = $$('#explode-labels .xl');
+    br.layerAnchors().forEach((a, i) => {
+      const el = els[i];
+      if (!el) return;
+      _v.copy(a.pos).project(engine.camera);
+      el.style.transform = `translate(${((_v.x + 1) / 2) * window.innerWidth}px, ${((1 - _v.y) / 2) * window.innerHeight}px)`;
+    });
+  }
+  function toggleExplode() {
+    setExplode(!state.libExplode);
+  }
+
+  // Выбор типа для кейса: если схема не подходит — уведомление с причинами
+  function pickBridge(id) {
+    const loc = locationById(state.pickFor);
+    const b = bridgeById(id);
+    const res = calculate(loc, b, loadById(loc.load));
+    if (res.status === 'fail') openNotice(loc, b, res);
+    else buildCase(loc.id, id);
+  }
+  function openNotice(loc, b, res) {
+    const reasons = res.checks
+      .filter((c) => c.u > 1)
+      .sort((a, b2) => b2.u - a.u)
+      .slice(0, 3)
+      .map((c) => `<li><b>${c.name}.</b> ${c.fail}</li>`)
+      .join('');
+    $('#notice-card').innerHTML = `<div class="cf">
+      <div class="r-tag">${icon('close')}Этот мост не подойдёт</div>
+      <div class="r-title">${b.full}</div>
+      <div class="n-case">Кейс: ${loc.name}</div>
+      <h4>Почему</h4><ul>${reasons}</ul>
+      <div class="n-btns"><button class="txt-btn" data-act="notice-go" data-id="${b.id}">Всё равно испытать</button><button class="txt-btn primary" data-act="notice-close">${icon('back')}Выбрать другой тип</button></div>
+    </div>`;
+    $('#notice').classList.add('show');
+    sound('fail');
+  }
+  function closeNotice() {
+    $('#notice')?.classList.remove('show');
+  }
+  // построить выбранный тип в кейсе и перейти в конструктор
+  function buildCase(caseId, bridgeId) {
+    state.locId = caseId;
+    state.bridgeId = bridgeId;
+    state.lastLoc = null;
+    go('build', { force: state.screen === 'build' });
   }
 
   function toggleForces() {
@@ -1125,7 +1290,8 @@ export function createApp(engine, { demo = false } = {}) {
   // ────────────────────────────── конструктор
   function enterBuild() {
     const loc = locationById(state.locId);
-    if (!state.loadId || state.lastLoc !== loc.id) state.loadId = loc.recommendedLoad;
+    state.loadId = loc.load; // нагрузка — часть кейса: назначение моста задаёт состав, поток или толпу
+    state.intensity = 'mid';
     state.lastLoc = loc.id;
     state.phase = 'setup';
     state.stressMap = false;
@@ -1162,13 +1328,20 @@ export function createApp(engine, { demo = false } = {}) {
       const load = loadById(state.loadId);
       const inten = INTENSITY.find((i) => i.id === state.intensity);
       tab = `Этап ${stageNum()}`;
+      void inten;
       const items = [
-        ['done', `Локация: <b>${loc.name}</b>`, 'data-act="go" data-to="locations"'],
+        ['done', `Кейс: <b>${loc.name}</b>`, 'data-act="go" data-to="locations"'],
         [br ? 'done' : 'cur', br ? `Тип моста: <b>${br.name}</b>` : 'Выберите тип моста'],
-        [br ? 'cur' : '', `Нагрузка: <b>${load.short} · ${inten.name}</b>`],
-        ['', 'Запустите расчёт'],
+        ['done', `Нагрузка: <b>${load.short}</b>`],
+        [br ? 'cur' : '', 'Запустите расчёт'],
       ];
-      body = `<ul class="tasks">${items.map(([c, t, a = '']) => `<li class="${c}" ${a}>${ck}<span>${t}</span></li>`).join('')}</ul>
+      // предварительная проверка: неподходящий тип отмечается сразу, причина — первая из не пройденных
+      const pre = br && calculate(loc, br, load, state.intensity, false);
+      const warn =
+        pre && pre.status === 'fail'
+          ? `<div class="pre-warn">${icon('warning')}<div><b>Не подойдёт:</b> ${pre.worst.fail}</div></div>`
+          : '';
+      body = `<ul class="tasks">${items.map(([c, t, a = '']) => `<li class="${c}" ${a}>${ck}<span>${t}</span></li>`).join('')}</ul>${warn}
         <div class="stage-task"><div class="kicker">Задание</div><p class="txt">${loc.task}</p></div>`;
     } else {
       tab = state.phase === 'calc' ? 'Этап 4 · Расчёт' : 'Этап 4 · Итог';
@@ -1226,9 +1399,9 @@ export function createApp(engine, { demo = false } = {}) {
       const res = state.result;
       const fail = res.status === 'fail';
       const b = (act, ic, t, extra = '') => `<button class="hud-btn" data-act="${act}" ${extra}>${icon(ic)}${t}</button>`;
-      html = `<div class="ctrl-main">${fail ? '' : b('edit', 'back', 'Изменить мост')}${b('stress', 'stress', 'Карта напряжений', 'id="btn-stress"')}${b('retry', 'reset', 'Повторить')}${b(
+      html = `<div class="ctrl-main">${fail ? '' : b('edit', 'back', 'Изменить мост')}${b('stress', 'stress', 'Карта напряжений', 'id="btn-stress"')}${b('analysis', 'book', 'Разбор кейса')}${b(
         'res-theory',
-        'book',
+        'info',
         'Теория',
         `data-id="${res.worst.theory}"`
       )}${
@@ -1252,31 +1425,25 @@ export function createApp(engine, { demo = false } = {}) {
   function renderBuildRight() {
     const loc = locationById(state.locId);
     const load = loadById(state.loadId);
-    const inten = INTENSITY.find((i) => i.id === state.intensity);
-    const q = load.q * load.dyn * inten.k;
+    const q = load.q * load.dyn;
     $('#build-right').innerHTML = `
       <div class="props-head">
         <div class="kicker">Параметры расчёта</div>
         <h2 class="props-title">Нагрузка</h2>
-        <div class="props-sub">${load.name}</div>
+        <div class="props-sub">${purposeById(loc.purpose).name} мост · ${load.name}</div>
       </div>
       <div class="props-body">
-        <div class="sec">Тип нагрузки</div>
-        <div class="loads">${LOADS.map(
-          (l) => `<div class="load-opt ${l.id === state.loadId ? 'active' : ''}" data-act="load" data-id="${l.id}">${icon(l.icon)}<span>${l.short}</span><small>${l.q} <span class="nc">кН/м</span></small></div>`
-        ).join('')}</div>
-        <div class="sec">Интенсивность движения</div>
-        <div class="seg">${INTENSITY.map((i) => `<button class="seg-opt ${i.id === state.intensity ? 'active' : ''}" data-act="intensity" data-id="${i.id}">${i.name}</button>`).join('')}</div>
+        <div class="load-card">${icon(load.icon)}<div><b>${load.short}</b><span>${load.note}</span></div></div>
         <div class="sec">Расчётная нагрузка</div>
         ${prop('Нагрузка <span class="nc">q</span>', fmt(q, 1), 'кН/м', { cls: 'hi' })}
-        <p class="q-note">${load.note}</p>
-        <div class="sec">Условия локации</div>
+        <p class="q-note">${loc.loadInfo}</p>
+        <div class="sec">Условия задачи</div>
         ${prop('Ширина препятствия', fmt(loc.span), 'м')}
-        ${prop('Ветер', fmt(loc.wind), 'м/с')}
-        ${prop('Сейсмичность', loc.seismic ? fmt(loc.seismic) : 'нет', loc.seismic ? plural(loc.seismic, BALL) : '')}
-        ${prop('Грунт', GROUND[loc.ground].short)}
-        ${prop('Течение', fmtFlow(loc.flow), 'м/с')}
         ${prop('Промежу&shy;точные опоры', loc.maxPiers ? `до ${loc.maxPiers}` : `${icon('warning')}нельзя`, '', { cls: loc.maxPiers ? '' : 'bad' })}
+        ${prop('Судовой ход', loc.fairway ? fmt(loc.fairway) : 'нет', loc.fairway ? 'м' : '')}
+        ${prop('Грунт', GROUND[loc.ground].short)}
+        ${prop('Ветер', fmt(loc.wind), 'м/с')}
+        ${prop('Год постройки', String(loc.year))}
       </div>`;
   }
 
@@ -1292,7 +1459,7 @@ export function createApp(engine, { demo = false } = {}) {
     const w = engine.world;
     const b = bridgeById(id);
     const built = w.setBridge(id, spanLayout(w.loc, b).spans, b.color);
-    w.setSurface(state.loadId === 'rail' ? 'rail' : 'road');
+    w.setSurface(loadById(state.loadId).rail ? 'rail' : 'road');
     const cam = buildCam();
     engine.flyTo(cam.pos, cam.target, 1.4);
     viewLimits(w, cam);
@@ -1302,7 +1469,7 @@ export function createApp(engine, { demo = false } = {}) {
   function chooseLoad(id) {
     if (state.phase !== 'setup') return;
     state.loadId = id;
-    engine.world.setSurface?.(id === 'rail' ? 'rail' : 'road');
+    engine.world.setSurface?.(loadById(id).rail ? 'rail' : 'road');
     renderBuildRight();
     renderStepper();
     renderCtrl();
@@ -1383,7 +1550,7 @@ export function createApp(engine, { demo = false } = {}) {
     }
     bridgeUniforms.uScanX.value = -1e5;
     titleEl.textContent = 'Испытание нагрузкой';
-    w.startTraffic(load.id);
+    w.startTraffic(trafficKind(load));
     const Ls = (b.spanB - b.spanA) / b.spans;
     const stiff = res.checks.find((c) => c.id === 'stiffness').u;
     const passAmp = Math.min(stiff, 1) * Ls * 0.006;
@@ -1508,6 +1675,7 @@ export function createApp(engine, { demo = false } = {}) {
         <div class="r-title">${st.label}</div>
         ${starsHtml(res.stars)}
         <p>${res.verdict}</p>
+        <div class="proto">${icon('map')}<div><small>В Москве построили</small><b>${loc.real.name}</b> · ${loc.real.year}</div></div>
         <div class="kpi3">
           <div><div class="v">${fmt(res.safety, 2)}</div><div class="k">Запас K</div></div>
           <div><div class="v">${fmt(res.q, 1)}</div><div class="k"><span class="nc">q, кН/м</span></div></div>
@@ -1547,11 +1715,45 @@ export function createApp(engine, { demo = false } = {}) {
     const i = LOCATIONS.findIndex((l) => l.id === state.locId);
     state.locId = LOCATIONS[(i + 1) % LOCATIONS.length].id;
     state.bridgeId = null;
+    state.pickFor = null;
     go('locations');
+  }
+
+  // Разбор кейса: реальный мост и сравнение всех типов каталога в условиях этой задачи
+  function openAnalysis() {
+    const loc = locationById(state.locId);
+    const load = loadById(loc.load);
+    const rows = BRIDGES.map((b) => {
+      const r = calculate(loc, b, load, 'mid', false);
+      const best = loc.ideal.includes(b.id) && r.status !== 'fail';
+      const st = r.status === 'fail' ? 'fail' : best ? 'best' : 'ok';
+      const why = r.status === 'fail' ? r.worst.fail : best ? 'Так и построили в Москве.' : loc.notes?.[b.id] || r.verdict;
+      const tag = st === 'fail' ? `${icon('close')}Не подходит` : st === 'best' ? `${icon('check')}Лучший выбор` : `${icon('warning')}Хуже`;
+      return `<div class="an-row ${st} ${b.id === state.bridgeId ? 'mine' : ''}"><span class="an-ic">${icon(b.icon)}</span><div class="an-name">${b.name}${b.id === state.bridgeId ? '<small>ваш выбор</small>' : ''}</div><div class="an-tag">${tag}</div><div class="an-why">${why}</div></div>`;
+    }).join('');
+    $('#an-crumbs').innerHTML = `<span>Мостострой · Разбор кейса</span><b>${loc.name}</b>`;
+    $('#an-body').innerHTML = `
+      <div class="an-proto">
+        <div class="kicker">Как решили в Москве</div>
+        <h2>${loc.real.name}</h2>
+        <div class="an-year">${loc.place}</div>
+        <p>${loc.real.text}</p>
+        <div class="sec">Что определило выбор</div>
+        <p class="txt">${loc.brief}</p>
+        <div class="sec">Нагрузка</div>
+        <p class="txt">${loc.loadInfo}</p>
+      </div>
+      <div class="an-table">
+        <div class="kicker">Типология в условиях кейса</div>
+        <div class="an-head"><span></span><span>Тип моста</span><span>Итог</span><span>Почему</span></div>
+        ${rows}
+      </div>`;
+    $('#analysis').classList.add('show');
   }
 
   // ────────────────────────────── покадровое обновление эффектов
   function update(dt, t) {
+    if (state.libExplode && state.screen === 'library') placeExplodeLabels();
     const u = bridgeUniforms;
     const br = engine.world?.bridge;
     if (br?.halo) {
@@ -1619,6 +1821,10 @@ export function createApp(engine, { demo = false } = {}) {
     toggleStress,
     toggleForces,
     selectLibBridge,
+    toggleExplode,
+    pickBridge,
+    openAnalysis,
+    buildCase,
     openChapter,
     answerQuiz,
     backToSetup,

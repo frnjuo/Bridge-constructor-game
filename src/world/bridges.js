@@ -82,20 +82,23 @@ function makeMats(color, kind = 'steel') {
   const roadMap = roadTexture().clone();
   const railMap = railTexture().clone();
   roadMap.needsUpdate = railMap.needsUpdate = true;
+  // слой «разборки» (userData.layer): base — опоры и фундаменты, main — несущая конструкция,
+  // deck — проезжая часть, cables — канаты, ванты и подвески
+  const L = (m, layer) => ((m.userData.layer = layer), m);
   return {
     roadMap,
     railMap,
-    road: bridgeMaterial({ color: 0xffffff, roughness: 0.9, map: roadMap, role: 'b', sb: 0.25, sp: 0.75, halfH: 0.3 }),
-    slab: bridgeMaterial({ color: 0xb8b3a9, roughness: 0.85, map: conc, role: 'b', sb: 0.25, sp: 0.75, halfH: 0.35 }),
-    curb: bridgeMaterial({ color: 0x9a968e, roughness: 0.8, map: conc, role: 'n' }),
-    rail: bridgeMaterial({ color: 0xd8dde2, metalness: 0.5, roughness: 0.55, role: 'n' }),
-    concrete: bridgeMaterial({ color: 0xbdb8ae, roughness: 0.88, map: conc, role: 'c', sb: 0.5, sp: 0.5 }),
+    road: L(bridgeMaterial({ color: 0xffffff, roughness: 0.9, map: roadMap, role: 'b', sb: 0.25, sp: 0.75, halfH: 0.3 }), 'deck'),
+    slab: L(bridgeMaterial({ color: 0xb8b3a9, roughness: 0.85, map: conc, role: 'b', sb: 0.25, sp: 0.75, halfH: 0.35 }), 'deck'),
+    curb: L(bridgeMaterial({ color: 0x9a968e, roughness: 0.8, map: conc, role: 'n' }), 'deck'),
+    rail: L(bridgeMaterial({ color: 0xd8dde2, metalness: 0.5, roughness: 0.55, role: 'n' }), 'deck'),
+    concrete: L(bridgeMaterial({ color: 0xbdb8ae, roughness: 0.88, map: conc, role: 'c', sb: 0.5, sp: 0.5 }), 'base'),
     comp: (sb = 0.6, sp = 0.6) => bridgeMaterial({ ...base, role: 'c', sb, sp }),
     tens: (sb = 0.6, sp = 0.6, c = color) => bridgeMaterial({ ...base, color: c, role: 't', sb, sp }),
     bend: (halfH, sb = 0.25, sp = 1.0) => bridgeMaterial({ ...base, role: 'b', sb, sp, halfH }),
     neutral: () => bridgeMaterial({ ...base, role: 'n' }),
     cable: (sb = 0.6, sp = 0.9) =>
-      bridgeMaterial({ color: 0xe9edf1, metalness: 0.8, roughness: 0.3, role: 't', sb, sp }),
+      L(bridgeMaterial({ color: 0xe9edf1, metalness: 0.8, roughness: 0.3, role: 't', sb, sp }), 'cables'),
   };
 }
 
@@ -161,12 +164,13 @@ function pier(g, mat, capMat, x, yBottom, yTop, W, r) {
     const c = new THREE.Mesh(UNIT_CYL, mat);
     c.scale.set(r, h, r);
     c.position.set(x, yBottom + h / 2, z);
+    c.userData.layer = 'base';
     g.add(shadowed(c));
   }
-  block(g, x - r * 1.3, x + r * 1.3, colTop, yTop, -W * 0.5, W * 0.5, capMat);
+  block(g, x - r * 1.3, x + r * 1.3, colTop, yTop, -W * 0.5, W * 0.5, capMat).userData.layer = 'base';
   if (yTop - yBottom > 22) {
     const yb = yBottom + (colTop - yBottom) * 0.5;
-    block(g, x - r * 0.6, x + r * 0.6, yb - 0.5, yb + 0.5, -W * 0.27, W * 0.27, capMat);
+    block(g, x - r * 0.6, x + r * 0.6, yb - 0.5, yb + 0.5, -W * 0.27, W * 0.27, capMat).userData.layer = 'base';
   }
 }
 
@@ -177,6 +181,7 @@ function buildBeam(ctx) {
   const mats = makeMats(ctx.color, 'concrete');
   // плита работает вместе с балками как верхний пояс — в схеме усилий она сжата, а не изгибается отдельно
   mats.slab = bridgeMaterial({ color: 0xb8b3a9, roughness: 0.85, map: concreteTexture(), role: 'c', sb: 0.25, sp: 0.75 });
+  mats.slab.userData.layer = 'deck';
   const Ls = S / n;
   const h = clamp(Ls * 0.06, 1.1, 3.4);
   const girderTop = D - 0.8;
@@ -285,6 +290,7 @@ function buildArch(ctx) {
   }
   const colMat = mats.comp(0.5, 0.45);
   const hMat = mats.tens(0.55, 0.55);
+  hMat.userData.layer = 'cables';
   const nc = Math.max(8, Math.round(S / 6));
   for (let i = 1; i < nc; i++) {
     const x = -S / 2 + (S * i) / nc;
@@ -500,6 +506,7 @@ function buildSuspension(ctx) {
     for (const zs of [-1, 1]) block(g, xa - 6, xa + 6, D - 1.0, D + 3, zs > 0 ? W / 2 + 0.4 : -zc - 3, zs > 0 ? zc + 3 : -W / 2 - 0.4, mats.concrete);
   }
   const cableMat = mats.tens(0.95, 0.6);
+  cableMat.userData.layer = 'cables';
   const hangMat = mats.cable(0.6, 0.6);
   for (const z of [-zc, zc]) {
     const pts = [];
@@ -788,6 +795,37 @@ export function buildBridge(type, ctx) {
   res.spanA ??= -ctx.S / 2;
   res.spanB ??= ctx.S / 2;
   res.surfaceY ??= () => D;
+  // разборка: верхние узлы модели раскладываются по слоям и поднимаются ступенями
+  const LAYERS = [
+    ['base', 'Опоры и фундаменты'],
+    ['main', 'Несущая конструкция'],
+    ['deck', 'Проезжая часть'],
+    ['cables', 'Канаты, ванты и подвески'],
+  ];
+  const lift = clamp(ctx.S * 0.12, 6, 14);
+  const parts = res.group.children.map((o) => {
+    const layer = o.isMesh ? o.userData.layer || o.material?.userData?.layer || 'main' : 'main';
+    return { o, layer, y0: o.position.y, dy: LAYERS.findIndex(([id]) => id === layer) * lift };
+  });
+  res.group.updateMatrixWorld(true);
+  const boxes = new Map();
+  for (const p of parts) {
+    if (!boxes.has(p.layer)) boxes.set(p.layer, new THREE.Box3());
+    boxes.get(p.layer).expandByObject(p.o);
+  }
+  res.explodeK = 0;
+  res.explode = (k) => {
+    res.explodeK = k;
+    for (const p of parts) p.o.position.y = p.y0 + p.dy * k;
+  };
+  // точки подписей слоёв: правый край слоя на его текущей высоте
+  res.layerAnchors = () =>
+    LAYERS.filter(([id]) => boxes.has(id)).map(([id, name]) => {
+      const b = boxes.get(id);
+      const dy = LAYERS.findIndex(([l]) => l === id) * lift * res.explodeK;
+      return { id, name, pos: new THREE.Vector3(b.max.x + 2, (b.min.y + b.max.y) / 2 + dy, 0) };
+    });
+
   // ореол для свечения при отказе / успехе
   const halo = new THREE.Group();
   res.group.updateMatrixWorld(true);
