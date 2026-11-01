@@ -1005,7 +1005,7 @@ kbd { margin-left: auto; padding: .15rem .35rem; border: 1px solid var(--hair-2)
   --fail: #D3261B;
   --fail-ink: #B71C12;
   --fail-bg: rgba(211, 38, 27, .07);
-  --warn: #B07400;
+  --warn: #946200;
   --ok: #12865A;
   --ok-bg: rgba(18, 134, 90, .07);
   --ia: #6B7484;
@@ -1037,7 +1037,7 @@ kbd { margin-left: auto; padding: .15rem .35rem; border: 1px solid var(--hair-2)
 #titlecard .tc-frame .ax { stroke: rgba(20, 32, 52, .25); }
 #titlecard .shade { background: linear-gradient(90deg, rgba(238,240,243,.94) 0%, rgba(238,240,243,.78) 45%, rgba(238,240,243,.3) 100%); }
 #titlecard .dim > span { background: linear-gradient(transparent 40%, var(--bg) 40% 60%, transparent 60%); }
-.risk.warn .cf { background: linear-gradient(rgba(176, 116, 0, .07), rgba(176, 116, 0, .07)), var(--sheet); }
+.risk.warn .cf { background: linear-gradient(rgba(148, 98, 0, .07), rgba(148, 98, 0, .07)), var(--sheet); }
 /* на бордовых заливках акцент пиктограмм — светло-винный */
 .tool.active, .load-opt.active, .ch-tile.active .ic-game { --ia: var(--wine-soft); }
 .menu-item:hover::before, .menu-item.is-hover::before, .menu-item:focus-visible::before { color: var(--wine-soft); }

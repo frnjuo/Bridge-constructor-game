@@ -7,6 +7,8 @@ import { createApp } from './ui/app.js';
 import { tick, clock } from './core/clock.js';
 import { runDemo } from './demo/director.js';
 
+import { locationById } from './data/locations.js';
+
 const params = new URLSearchParams(location.search);
 const demo = params.has('demo');
 const capture = params.has('capture');
@@ -60,7 +62,7 @@ async function boot() {
   else {
     const start = params.get('screen');
     const loc = params.get('loc');
-    if (loc) app.state.locId = loc;
+    if (loc && locationById(loc)) app.state.locId = loc; // неизвестный кейс — остаётся кейс по умолчанию
     app.go(start || 'menu');
   }
   window.MOSTOSTROY.ready = true;

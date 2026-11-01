@@ -36,97 +36,106 @@ const app = (fn) => page.evaluate(`(${fn.toString()})(); void 0;`);
 async function shot(name) {
   if (only && !name.includes(only)) return;
   await adv(1 / 30);
-  await page.screenshot({ path: path.join(out, `${name}.png`) });
+  await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 180000 });
   console.log('✓', name);
 }
 
 await boot();
+// кейс: построить тип моста и дождаться результата расчёта
+const buildCase = async (caseId, bridgeId, sec = 11) => {
+  await app(new Function(`const a = window.MOSTOSTROY.app; a.buildCase('${caseId}', '${bridgeId}');`));
+  await adv(3);
+  await app(() => window.MOSTOSTROY.app.runCalc());
+  await adv(sec);
+};
+const click = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+
 await app(() => window.MOSTOSTROY.app.go('menu'));
 await adv(4);
 await shot('01-main-menu');
 
-await app(() => window.MOSTOSTROY.app.go('locations'));
+// кейсы
+await app(() => { const a = window.MOSTOSTROY.app; a.state.locId = 'krymsky'; a.go('locations'); });
 await adv(2.5);
-await shot('02-locations-gorge');
-await app(() => window.MOSTOSTROY.app.selectLocation('strait'));
+await shot('02-cases-krymsky');
+await app(() => window.MOSTOSTROY.app.selectLocation('zhivopisny'));
 await adv(2.5);
-await shot('03-locations-strait');
-await app(() => window.MOSTOSTROY.app.selectLocation('canal'));
-await adv(2.5);
-await shot('04-locations-canal');
+await shot('03-cases-zhivopisny');
 
-await app(() => window.MOSTOSTROY.app.go('library'));
+// каталог: типология по группам, схема усилий, разборка
+await app(() => { const a = window.MOSTOSTROY.app; a.state.pickFor = null; a.go('library'); a.selectLibBridge('suspension'); });
 await adv(2.5);
-await shot('05-library-suspension');
+await shot('04-catalog-suspension');
 await app(() => { const a = window.MOSTOSTROY.app; a.selectLibBridge('truss'); a.toggleForces(); });
 await adv(2.5);
-await shot('06-library-truss-forces');
-await app(() => window.MOSTOSTROY.app.toggleForces());
+await shot('05-catalog-truss-forces');
+await app(() => { const a = window.MOSTOSTROY.app; a.toggleForces(); a.selectLibBridge('cable'); });
+await adv(2.2);
+await app(() => window.MOSTOSTROY.app.toggleExplode());
+await adv(1.8);
+await shot('06-catalog-explode-cable');
+await app(() => window.MOSTOSTROY.app.toggleExplode());
+await adv(1.3);
 
-await app(() => window.MOSTOSTROY.app.go('theory', { chapter: 'forces' }));
+// выбор типа для кейса: неподходящий — уведомление
+await app(() => { const a = window.MOSTOSTROY.app; a.state.locId = 'krymsky'; a.go('locations'); });
+await adv(2.5);
+await click('[data-act="pick-start"]');
+await adv(2.5);
+await app(() => window.MOSTOSTROY.app.selectLibBridge('beam'));
+await adv(2);
+await click('[data-act="pick"]');
+await adv(0.8);
+await shot('07-pick-notice-beam');
+await click('[data-act="notice-close"]');
+await adv(0.5);
+
+// теория
+await app(() => window.MOSTOSTROY.app.go('theory', { chapter: 'moscow' }));
 await adv(1.5);
-await app(() => { window.MOSTOSTROY.app.answerQuiz(1); document.querySelector('#th-article').scrollTop = 0; });
+await app(() => { window.MOSTOSTROY.app.answerQuiz(0); document.querySelector('#th-article').scrollTop = 0; });
 await adv(0.6);
-await shot('07-theory-forces');
+await shot('08-theory-moscow');
 
-await app(() => { const a = window.MOSTOSTROY.app; a.state.locId = 'gorge'; a.go('build'); });
+// конструктор: Крымский мост — отказ балки, затем висячий
+await app(() => { const a = window.MOSTOSTROY.app; a.state.locId = 'krymsky'; a.state.bridgeId = null; a.go('build', { force: true }); });
 await adv(2.5);
-await shot('08-build-empty');
-await app(() => { const a = window.MOSTOSTROY.app; a.chooseBridge('beam'); a.chooseLoad('trucks'); a.setIntensity('high'); });
+await shot('09-build-empty');
+await app(() => window.MOSTOSTROY.app.chooseBridge('beam'));
 await adv(2.5);
-await shot('09-build-beam-setup');
-await app(() => { window.MOSTOSTROY.app.runCalc(); });
-await adv(2.0);
-await shot('10-calculation-scan');
-await adv(3.6);
+await shot('10-build-beam-warning');
+await app(() => window.MOSTOSTROY.app.runCalc());
+await adv(5.6);
 await shot('11-calculation-load-test');
 await adv(4.5);
 await shot('12-result-fail-red-glow');
-
-await app(() => { const a = window.MOSTOSTROY.app; a.backToSetup(); });
-await adv(1.0);
-await app(() => window.MOSTOSTROY.app.chooseBridge('arch'));
-await adv(2.0);
+await app(() => { const a = window.MOSTOSTROY.app; a.backToSetup(); a.chooseBridge('suspension'); });
+await adv(2.2);
 await app(() => window.MOSTOSTROY.app.runCalc());
 await adv(10.2);
-await shot('13-result-success-green');
+await shot('13-result-success-krymsky');
+await app(() => window.MOSTOSTROY.app.openAnalysis());
+await adv(0.8);
+await shot('14-case-analysis');
+await click('[data-act="analysis-close"]');
+await adv(0.4);
 await app(() => window.MOSTOSTROY.app.toggleStress());
 await adv(1.5);
-await shot('14-stress-map');
+await shot('15-stress-map');
 
-await app(() => { const a = window.MOSTOSTROY.app; a.state.locId = 'valley'; a.state.bridgeId = null; a.go('build', { force: true }); });
-await adv(2.5);
-await app(() => { const a = window.MOSTOSTROY.app; a.chooseBridge('truss'); a.chooseLoad('rail'); });
-await adv(2.2);
-await app(() => window.MOSTOSTROY.app.runCalc());
-await adv(11);
-await shot('15-valley-railway-truss');
-
-await app(() => { const a = window.MOSTOSTROY.app; a.state.locId = 'lake'; a.state.bridgeId = null; a.go('build', { force: true }); });
-await adv(2.5);
-await app(() => { const a = window.MOSTOSTROY.app; a.chooseBridge('pontoon'); a.chooseLoad('cars'); });
-await adv(2.2);
-await shot('16-lake-pontoon');
+// остальные кейсы — реальные решения
+await buildCase('mck', 'tiedarch');
+await shot('16-mck-railway-arch');
+await buildCase('luzhniki', 'arch');
+await shot('17-luzhniki-metro-arch');
+await buildCase('ttk', 'beam');
+await shot('18-ttk-beam-estacade');
+await buildCase('zhivopisny', 'cable');
+await shot('19-zhivopisny-cable');
 
 await app(() => { window.MOSTOSTROY.app.go('locations'); window.MOSTOSTROY.app.openSettings(); });
 await adv(2.5);
-await shot('17-settings');
-
-// новые типы: разводной (крылья разведены), арка с затяжкой со схемой усилий, разводной мост в канале
-await app(() => { document.querySelector('[data-act="settings-close"]').click(); const a = window.MOSTOSTROY.app; a.go('library'); a.selectLibBridge('bascule'); });
-await adv(3);
-await shot('18-library-bascule');
-await app(() => { const a = window.MOSTOSTROY.app; a.selectLibBridge('tiedarch'); a.toggleForces(); });
-await adv(2.5);
-await shot('19-library-tiedarch-forces');
-await app(() => window.MOSTOSTROY.app.toggleForces());
-await app(() => { const a = window.MOSTOSTROY.app; a.state.locId = 'canal'; a.state.bridgeId = null; a.go('build', { force: true }); });
-await adv(2.5);
-await app(() => { const a = window.MOSTOSTROY.app; a.chooseBridge('bascule'); a.chooseLoad('cars'); a.setIntensity('mid'); });
-await adv(2.2);
-await app(() => window.MOSTOSTROY.app.runCalc());
-await adv(11);
-await shot('20-canal-bascule-success');
+await shot('20-settings');
 
 await browser.close();
 if (errors.length) {
