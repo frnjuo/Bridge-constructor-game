@@ -5,3 +5,4 @@ media/.icons-sheet.html
 .DS_Store
 media/preview/
 .claude/
+__pycache__/
