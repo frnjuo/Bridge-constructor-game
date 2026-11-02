@@ -1121,3 +1121,18 @@ kbd { margin-left: auto; padding: .15rem .35rem; border: 1px solid var(--hair-2)
 .risk p, .risk li { color: var(--text); }
 .notice.risk { position: relative; inset: auto; width: min(34rem, calc(100vw - 4rem)); display: block; }
 .notice li { display: block; }
+/* светлая тема: состояния наведения и нажатия, оставшиеся тёмными с версии 3.0 */
+.hud-btn.primary, #caption .cap .num { color: #fff; }
+.ch-tile { color: var(--text-2); }
+.ch-tile:not(.active):active, .ch-tile:not(.active).is-press,
+.opt:not(.right):not(.wrong):active, .opt:not(.right):not(.wrong).is-press,
+.check-row:active, .check-row.is-press,
+.menu-tab:active, .menu-tab.is-press,
+.set-cat:not(.active):active, .set-cat:not(.active).is-press,
+.load-opt:active, .load-opt.is-press, .seg-opt:active, .seg-opt.is-press { background: var(--press); }
+.opt:not(.right):not(.wrong):hover, .opt:not(.right):not(.wrong).is-hover,
+.menu-tab:hover, .menu-tab.is-hover,
+.set-cat:not(.active):hover, .set-cat:not(.active).is-hover { background: var(--cell-2); }
+.logo-btn, .corner-logo { color: var(--text); }
+#scr-menu .corner-logo { color: #fff; }
+.chk.fail .chk-txt { color: var(--fail-ink); }
