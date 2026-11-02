@@ -25,6 +25,8 @@
 | Интерактивный прототип (работает в браузере) | [`index.html`](index.html) |
 | Проектный документ игры: концепция, механика, расчётная модель, интерфейс | [`docs/game-design.md`](docs/game-design.md) |
 | Руководство по стилю версии 4 (светлая тема поверх правил версии 3) | [`docs/style-guide-v4.md`](docs/style-guide-v4.md), [`docs/style-guide-v3.md`](docs/style-guide-v3.md) |
+| Анализ интерфейса и предложение 5.0: акцент индиго, шрифты, анимации наведения | [`docs/ui-analysis-v5.md`](docs/ui-analysis-v5.md), тема [`design/theme-v5.css`](design/theme-v5.css) |
+| Макет интерфейса без элементов игры (Illustrator, PDF-совместимый): UI-кит, состояния, раскадровки наведения, 10 экранов | [`design/mostostroy-ui-v5.ai`](design/mostostroy-ui-v5.ai), [превью](design/mostostroy-ui-v5-preview.png) |
 
 ## Возможности прототипа
 
@@ -107,6 +109,7 @@ npm run build             # src/ → build/game.js
 npm run screenshots       # media/screenshots/*.png (Playwright + Chromium)
 npm run icons             # assets/icons/**/*.svg|png + media/icons-sheet.png
 npm run video             # media/video/mostostroy-presentation.mp4 (нужен ffmpeg)
+npm run ui:ai             # design/mostostroy-ui-v5.ai — макет интерфейса без 3D (нужен python3 с pypdf)
 node tools/preview.mjs --out <папка> [--audit] menu build:gorge:arch:result:trucks   # быстрые превью-кадры
 npm run blender:glb -- /tmp/glb && python tools/blender/build_blend.py /tmp/glb media/blender/mostostroy-bridges.blend  # нужен bpy 4.2
 ```
@@ -140,7 +143,8 @@ src/
   ui/icons.js            набор иконок и логотип
   demo/director.js       сценарий презентационного ролика
 tools/                   скриншоты, превью, видео, иконки, саундтрек; tools/blender — экспорт моделей в Blender
-docs/                    проектный документ и руководство по стилю
+docs/                    проектный документ, руководство по стилю, анализ интерфейса 5.0
+design/                  макет интерфейса 5.0 (.ai), тема theme-v5.css, сравнение акцентов
 versions/v3-sinka-shtamp играбельная копия тёмной версии 3.0
 versions/v2-blue-hud     играбельная копия синей версии 2.0
 versions/v1-realistic    играбельная копия версии 1.0

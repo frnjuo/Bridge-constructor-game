@@ -11,7 +11,8 @@
     "screenshots": "node tools/screenshots.mjs",
     "icons": "node tools/icon-sheet.mjs",
     "video": "node tools/video.mjs",
-    "blender:glb": "node tools/blender/export-glb.mjs"
+    "blender:glb": "node tools/blender/export-glb.mjs",
+    "ui:ai": "node tools/ui-screens.mjs && node tools/ui-board.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
