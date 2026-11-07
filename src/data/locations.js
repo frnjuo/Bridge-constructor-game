@@ -21,7 +21,7 @@ export const PURPOSES = [
 ];
 
 // мост через широкую воду: подходы видны, течение спокойное (линии течения — как на равнинной реке)
-const CALM = { flow: { speed: 1.2, density: 0.22, lane: 1.6 } };
+const CALM = { flow: { speed: 1.2, density: 0.22, lane: 1.6 }, rocks: 0 }; // Москва-река в черте города: без камней в русле
 
 export const LOCATIONS = [
   {
@@ -30,7 +30,7 @@ export const LOCATIONS = [
     name: 'Пешеходный мост через канал',
     place: 'Водоотводный канал',
     year: 2010,
-    icon: 'load-ped',
+    icon: 'lm-kremlin',
     difficulty: 1,
     span: 42,
     height: 6,
@@ -66,6 +66,9 @@ export const LOCATIONS = [
     },
     scene: {
       kind: 'canal',
+      trees: 'round',
+      // Кремль за каналом и церковь Замоскворечья
+      landmarks: [{ type: 'kremlin', x: -76, z: -98, s: 0.74 }, { type: 'church', x: 62, z: -62 }],
       span: 46,
       deckY: 6.2,
       waterY: 0,
@@ -82,7 +85,7 @@ export const LOCATIONS = [
     name: 'Железная дорога через Москву-реку',
     place: 'Окружная железная дорога · 1907',
     year: 1907,
-    icon: 'load-train',
+    icon: 'lm-ras',
     difficulty: 2,
     span: 135,
     height: 12,
@@ -116,13 +119,16 @@ export const LOCATIONS = [
     scene: {
       kind: 'river',
       look: CALM,
+      trees: 'round',
+      // высокий берег Нескучного сада со зданием Академии наук, напротив — сталинские дома Фрунзенской набережной
+      landmarks: [{ type: 'ras', x: -74, z: -176, ry: 0.3, s: 0.66 }, { type: 'stalinka', x: 96, z: -70, ry: Math.PI / 2 }, { type: 'stalinka', x: 100, z: -146, ry: Math.PI / 2 }],
       span: 72,
       deckY: 13,
       waterY: 0,
       bankY: 9,
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
-      cam: { pos: [48, 34, 92], target: [0, 6, 0] },
+      cam: { pos: [52, 24, 100], target: [0, 8, 0] },
       view: { pos: [232, 174, 290], target: [0, 2, 0] },
     },
   },
@@ -132,7 +138,7 @@ export const LOCATIONS = [
     name: 'Метро и автомобили на одном мосту',
     place: 'Лужники — Воробьёвы горы · 1958',
     year: 1958,
-    icon: 'load-train',
+    icon: 'lm-msu',
     difficulty: 3,
     span: 108,
     height: 15,
@@ -166,13 +172,16 @@ export const LOCATIONS = [
     scene: {
       kind: 'river',
       look: CALM,
+      trees: 'round',
+      // Воробьёвы горы с главным зданием МГУ; на низком берегу — стадион «Лужники»
+      landmarks: [{ type: 'msu', x: -92, z: -172, ry: 0.25, s: 0.52 }, { type: 'stadium', x: 96, z: -44, s: 0.72 }],
       span: 84,
       deckY: 16.6,
       waterY: 0,
       bankY: 12.55,
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
-      cam: { pos: [56, 42, 108], target: [0, 8, 0] },
+      cam: { pos: [60, 27, 118], target: [0, 12, 0] },
       view: { pos: [262, 196, 330], target: [0, 4, 0] },
     },
   },
@@ -182,7 +191,7 @@ export const LOCATIONS = [
     name: 'Садовое кольцо через Москву-реку',
     place: 'Крымский вал · 1938',
     year: 1938,
-    icon: 'load-car',
+    icon: 'lm-cathedral',
     difficulty: 3,
     span: 168,
     height: 10,
@@ -215,6 +224,9 @@ export const LOCATIONS = [
     },
     scene: {
       kind: 'canal',
+      trees: 'round',
+      // ниже по течению — храм Христа Спасителя и памятник Петру I, у моста — вход в парк Горького
+      landmarks: [{ type: 'cathedral', x: -94, z: -112, s: 0.7 }, { type: 'peter', x: 18, z: -82, s: 0.9, water: true }, { type: 'gorkyGate', x: 86, z: -40, s: 0.85 }],
       span: 90,
       deckY: 6.2,
       waterY: 0,
@@ -231,7 +243,7 @@ export const LOCATIONS = [
     name: 'Эстакада над улицами и путями',
     place: 'Третье транспортное кольцо · 2003',
     year: 2003,
-    icon: 'load-car',
+    icon: 'lm-city',
     difficulty: 2,
     span: 420,
     height: 8,
@@ -265,14 +277,17 @@ export const LOCATIONS = [
       pontoon: 'Здесь нет широкой воды — понтонам не на чем держаться.',
     },
     scene: {
-      kind: 'valley',
+      kind: 'cut',
+      trees: 'round',
+      // эстакада над улицами и путями, за ней — Москва-Сити
+      landmarks: [{ type: 'moscowCity', x: -150, z: -262, ry: 0.3, s: 0.72 }],
       span: 170,
       deckY: 24,
       waterY: 0,
       bankY: 20,
       sun: { elevation: 48, azimuth: 50 },
       exposure: 0.95,
-      cam: { pos: [100, 52, 150], target: [0, 19, 0] },
+      cam: { pos: [104, 44, 156], target: [0, 20, 0] },
       view: { pos: [508, 340, 597], target: [0, 10, 0] },
     },
   },
@@ -282,7 +297,7 @@ export const LOCATIONS = [
     name: 'Большепролётный мост через пойму',
     place: 'Серебряный бор · 2007',
     year: 2007,
-    icon: 'load-car',
+    icon: 'lm-bor',
     difficulty: 4,
     span: 410,
     height: 25,
@@ -313,6 +328,11 @@ export const LOCATIONS = [
     },
     scene: {
       kind: 'lake',
+      trees: 'pine',
+      treeSide: -1,
+      treeCount: 340,
+      // сосны Серебряного бора на одном берегу, высотки Строгина — на другом
+      landmarks: [{ type: 'panelTower', x: 150, z: -96, ry: 0.4 }, { type: 'panelTower', x: 196, z: -160, ry: 0.2 }, { type: 'panelTower', x: 132, z: -214, ry: 0.5 }, { type: 'panelTower', x: 236, z: -64, ry: 0.3 }, { type: 'panelTower', x: 220, z: -246, ry: 0.15 }],
       span: 150,
       deckY: 12.2,
       waterY: 0,

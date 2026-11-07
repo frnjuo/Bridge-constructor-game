@@ -10,6 +10,7 @@ import { bridgeUniforms, deflectAt } from './materials.js';
 import { Traffic } from './vehicles.js';
 import { fbm, sstep, clamp, lerp, mulberry32, perlin } from './noise.js';
 import { gridTexture, strataTexture, laneTexture, railTexture } from './textures.js';
+import { addLandmarks, inZones, trees, embankment, riverTram, commuterTrain, kitMesh, facadeMaterial, withWin, MC } from './moscow.js';
 
 // ───────── палитра макета (см. docs/style-guide-v2.md, раздел 7)
 // 4.0: белый архитектурный макет на светлом столе (3.0 — тёмная студия, см. versions/v3-sinka-shtamp)
@@ -66,6 +67,11 @@ const LOOK = {
     denseX: 30, // узкий ручей петляет в полосе |x| < 30 м: там сетка гуще, иначе берега идут ступеньками
     levels: [-1.2, 0.4, 4, 8, 12, 16, 20, 23.55, ...steps(27.5, 4, 90)],
     flow: { speed: 2.2, density: 0.3, lane: 0.9 },
+  },
+  cut: {
+    W: 9, X: 350, Z: 375, nx: 96, nz: 108, base: -10, strata: 4,
+    levels: [0.6, 4, 8, 12, 16, 20, 23.55, ...steps(27.5, 4, 90)],
+    flow: { speed: 0, density: 0, lane: 1 },
   },
   lake: {
     W: 9, X: 330, Z: 330, nx: 96, nz: 96, base: -20, strata: 4,
@@ -135,6 +141,17 @@ function makeBase(kind, S, bankY) {
         }
         const d = ax - half - 6;
         return bankY + 0.3 + sstep(0, 220, d) * Math.max(0, 20 + n * 32);
+      };
+    case 'cut':
+      // городская выемка: плоское дно с улицами и путями, откосы до отметки подъездов
+      return (x, z) => {
+        const ax = Math.abs(x);
+        const fl = half - 18;
+        const n = fbm(x * 0.012, z * 0.012, 2);
+        if (ax < fl) return 0.6;
+        if (ax < half + 8) return 0.6 + (bankY - 0.6) * sstep(0, 1, (ax - fl) / (half + 8 - fl));
+        const d = ax - half - 8;
+        return bankY + 0.3 + sstep(30, 240, d) * Math.max(0, 10 + n * 18);
       };
     case 'lake':
     default:
@@ -500,7 +517,7 @@ const segDist = (x, z, a, b) => {
 };
 
 // Редкие деревья-конусы на ровных площадках
-function scatterTrees(ctx, { count, accept, seed, size = [6, 10], area }) {
+function scatterTrees(ctx, { count, accept, seed, size = [6, 10], area, kind = ctx.treeKind || 'cone' }) {
   const { F, X, Z, W } = ctx;
   const rnd = mulberry32(seed);
   const items = [];
@@ -514,11 +531,13 @@ function scatterTrees(ctx, { count, accept, seed, size = [6, 10], area }) {
     if (F.at(x + r, z) !== y || F.at(x - r, z) !== y || F.at(x, z + r) !== y || F.at(x, z - r) !== y) continue;
     if (Math.abs(z) < W / 2 + 10) continue;
     if (ctx.avoid && segDist(x, z, ctx.avoid[0], ctx.avoid[1]) < 16) continue;
+    if (inZones(ctx.zones, x, z, 4)) continue;
     if (!accept(x, z, y, rnd)) continue;
     const s = size[0] + rnd() * (size[1] - size[0]);
     const k = 0.92 + rnd() * 0.16;
-    items.push({ x, y: y - 0.2, z, sx: s * 0.3, sy: s, sz: s * 0.3, ry: rnd() * 3, c: new THREE.Color(COL.tree).multiplyScalar(k) });
+    items.push({ x, y: y - 0.2, z, sx: s * 0.3, sy: s, sz: s * 0.3, h: s * (kind === 'pine' ? 1.9 : 1.1), ry: rnd() * 3, c: new THREE.Color(COL.tree).multiplyScalar(k) });
   }
+  if (kind !== 'cone') return trees(ctx.scene, items, kind);
   return instanced(ctx.scene, CONE, items);
 }
 
@@ -546,7 +565,7 @@ function canalDecor(ctx) {
           n = 0;
           continue;
         }
-        if (z1 - z > 6) {
+        if (z1 - z > 6 && !inZones(ctx.zones, s * (row.x0 + row.d / 2), (z + z1) / 2, Math.max(row.d, z1 - z) / 2)) {
           const h = row.h[0] + rnd() * (row.h[1] - row.h[0]);
           const k = 0.86 + rnd() * 0.26;
           items.push({ x: s * (row.x0 + row.d / 2), y: bankY, z: (z + z1) / 2, sx: row.d, sy: h, sz: z1 - z - 1.2, c: new THREE.Color(COL.block).multiplyScalar(k) });
@@ -555,7 +574,8 @@ function canalDecor(ctx) {
         z = z1 + (n % 3 === 0 ? 8 : 1.2);
       }
     }
-  instanced(scene, BOX, items, propMat({ roughness: 0.9 }));
+  instanced(scene, withWin(BOX), items, facadeMaterial({ vertexColors: false }));
+  embankment(scene, { xEdge: half, y: bankY, Z, gap: W / 2 + 4, clip });
   // светящиеся кромки набережных (как у подиумов в библиотеке)
   const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.rim) });
   for (const s of [-1, 1]) {
@@ -564,15 +584,7 @@ function canalDecor(ctx) {
     scene.add(e);
   }
   // прогулочный катер
-  const boatMat = propMat({ vertexColors: true, clippingPlanes: clip, clipShadows: true });
-  const boat = new THREE.Mesh(
-    blocks([
-      { w: 4.2, h: 1.1, d: 15, y: 0.25, c: COL.light },
-      { w: 4.2 / Math.SQRT2, h: 1.1, d: 4.2 / Math.SQRT2, ry: Math.PI / 4, sz: 1.6, y: 0.25, z: 7.5, c: COL.light },
-      { w: 3.3, h: 1.3, d: 9.5, y: 1.4, z: -0.8, c: COL.hull },
-    ]),
-    boatMat
-  );
+  const boat = kitMesh(riverTram(), { clippingPlanes: clip, clipShadows: true });
   boat.castShadow = true;
   boat.position.x = -half * 0.36;
   scene.add(boat);
@@ -588,7 +600,7 @@ function riverDecor(ctx) {
   scatterTrees(ctx, { count: 46, seed: 11, size: [8, 13], accept: (x, z, y) => y >= bankY && Math.abs(x) > S / 2 + 8 });
   const rocks = [];
   let tries = 0;
-  while (rocks.length < 14 && tries < 600) {
+  while (rocks.length < (ctx.rocks ?? 14) && tries < 600) {
     tries++;
     const x = (rnd() - 0.5) * S * 0.8;
     const z = (rnd() - 0.5) * 260;
@@ -686,11 +698,71 @@ function valleyDecor(ctx) {
 
 function lakeDecor(ctx) {
   const { bankY } = ctx;
-  scatterTrees(ctx, { count: 64, seed: 51, size: [8, 13], accept: (x, z, y) => y >= bankY - 0.5 });
+  scatterTrees(ctx, { count: ctx.treeCount ?? 64, seed: 51, size: [8, 13], accept: (x, z, y) => y >= bankY - 0.5 && (!ctx.treeSide || Math.sign(x) === ctx.treeSide) });
   return null;
 }
 
-const DECOR = { canal: canalDecor, river: riverDecor, gorge: gorgeDecor, strait: straitDecor, valley: valleyDecor, lake: lakeDecor };
+function cutDecor(ctx) {
+  const { scene, S, X, Z, W, clip, rnd } = ctx;
+  const fl = S / 2 - 18;
+  const lane = laneTexture().clone();
+  const rail = railTexture().clone();
+  lane.needsUpdate = rail.needsUpdate = true;
+  lane.wrapS = rail.wrapS = THREE.RepeatWrapping;
+  lane.repeat.set((2 * Z) / 12, 1);
+  rail.repeat.set((2 * Z) / 9, 1);
+  const strip = (map, x, w) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * Z - 1, w).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ map, roughness: 0.9, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    m.position.set(x, 0.62, 0);
+    m.receiveShadow = true;
+    scene.add(m);
+  };
+  // пути (три колеи) и две улицы по дну выемки — под эстакадой, как на ТТК
+  for (const x of [4.5, 9.5, 14.5]) strip(rail, x, 4.2);
+  strip(lane, -32, 13);
+  strip(lane, fl - 12, 10);
+  // электричка идёт по средней колее
+  const train = kitMesh(commuterTrain(6), { clippingPlanes: clip, clipShadows: true });
+  train.position.set(9.5, 0.62, 0);
+  scene.add(train);
+  // машины на улицах (неподвижные, для масштаба)
+  const cars = [];
+  for (const [x0, n] of [[-36, 16], [-28, 16], [fl - 14, 10], [fl - 10, 10]])
+    for (let i = 0; i < n; i++) {
+      const z = (rnd() - 0.5) * 2 * (Z - 20);
+      if (Math.abs(z) < W / 2 + 6) continue;
+      cars.push({ x: x0, y: 0.62, z, sx: 1.9, sy: 1.5, sz: 4.4, c: new THREE.Color([0xdfe3e8, 0xb9c3cf, 0x9aa8b8, 0xc4483c, 0xe8e2d5][i % 5]) });
+    }
+  instanced(scene, BOX, cars);
+  // кварталы по дну и над откосами: дома с окнами
+  const homes = [];
+  const put = (x, z, w, d, h) => {
+    if (inZones(ctx.zones, x, z, Math.max(w, d) / 2)) return;
+    if (ctx.avoid) {
+      // не между камерой и мостом: луч камеры продлён за её точку (ракурс расчёта отъезжает дальше)
+      const [c, t] = ctx.avoid;
+      const far = { x: t.x + (c.x - t.x) * 2.2, z: t.z + (c.z - t.z) * 2.2 };
+      if (segDist(x, z, t, far) < Math.max(w, d) / 2 + 26) return;
+    }
+    homes.push({ x, y: ctx.F.at(x, z), z, sx: w, sy: h, sz: d, c: new THREE.Color(COL.block).multiplyScalar(0.92 + rnd() * 0.12) });
+  };
+  for (let z = -Z + 30; z < Z - 30; z += 46) {
+    if (Math.abs(z) < 34) continue;
+    put(-fl + 12, z, 16, 34, 16 + rnd() * 14);
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) put(s * (S / 2 + 40 + k * 46), z + (k % 2) * 12, 22 + rnd() * 10, 30, 18 + rnd() * 30);
+  }
+  for (const h of homes) h.y = ctx.F.at(h.x, h.z);
+  instanced(scene, withWin(BOX), homes, facadeMaterial({ vertexColors: false }));
+  scatterTrees(ctx, { count: 40, seed: 61, size: [6, 9], kind: 'round', accept: (x, z, y) => y > ctx.bankY - 1 && Math.abs(x) > S / 2 + 10 });
+  // липы вдоль улиц по дну выемки
+  scatterTrees(ctx, { count: 46, seed: 67, size: [5, 7], kind: 'round', accept: (x, z, y) => y < 1 && [-32, fl - 12].some((sx) => Math.abs(Math.abs(x - sx) - 9.5) < 1.4) });
+  const L = 2 * Z + 140;
+  return (t) => {
+    train.position.z = Z + 130 - ((t * 9 + 40) % L);
+  };
+}
+
+const DECOR = { cut: cutDecor, canal: canalDecor, river: riverDecor, gorge: gorgeDecor, strait: straitDecor, valley: valleyDecor, lake: lakeDecor };
 
 // ───────── подъездные дороги: тёмная полоса с тонкой разметкой на насыпи
 function approachRoads(scene, F, roadY, S, W, X) {
@@ -949,7 +1021,8 @@ export function createLocationWorld(loc, renderer) {
   if (Math.abs(camPos.x) < X && Math.abs(camPos.z) < Z) camPos.y = Math.max(camPos.y, F.at(camPos.x, camPos.z) + 10);
   const clip = [new THREE.Plane(new THREE.Vector3(0, 0, 1), Z - 0.3), new THREE.Plane(new THREE.Vector3(0, 0, -1), Z - 0.3)];
   const rnd = mulberry32(S * 7 + 3);
-  const decorUpdate = DECOR[sc.kind]({ scene, F, S, D, W, X, Z, bankY, rnd, clip, avoid: [camPos, camTarget] });
+  const { zones } = addLandmarks({ scene, F, waterY }, sc.landmarks);
+  const decorUpdate = DECOR[sc.kind]({ scene, F, S, D, W, X, Z, bankY, rnd, clip, avoid: [camPos, camTarget], zones, treeKind: sc.trees, rocks: look.rocks, treeSide: sc.treeSide, treeCount: sc.treeCount });
   const approaches = approachRoads(scene, F, roadY, S, W, X);
 
   const slot = new THREE.Group();

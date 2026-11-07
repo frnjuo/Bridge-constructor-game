@@ -9,7 +9,7 @@ import { launch } from './browser.mjs';
 const args = process.argv.slice(2);
 const OUT = resolve(args[0] && !args[0].startsWith('--') ? args[0] : join(tmpdir(), 'mostostroy-ui-screens'));
 const opt = (k, d) => { const i = args.indexOf(k); return i > 0 ? args[i + 1] : d; };
-const THEME = opt('--theme', 'design/theme-v5.css');
+const THEME = opt('--theme', ''); // тема 5.0 уже в styles/main.css; --theme <файл> — примерить другую
 const ONLY = opt('--only', '');
 mkdirSync(OUT, { recursive: true });
 

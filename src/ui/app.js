@@ -3,7 +3,7 @@
 // списки — ведомости; в конструкторе — колонки «Тип моста · Этап» и «Параметры · Результат · Замечания»,
 // кадр с угловыми метками и размерной линией, штамп HUD с кнопкой «Рассчитать».
 import * as THREE from 'three';
-import { icon, injectSprite, LOGO_MARK } from './icons.js';
+import { icon, injectSprite, LOGO_MARK, SKYLINE } from './icons.js';
 import { LOCATIONS, GROUND, PURPOSES, locationById, purposeById } from '../data/locations.js';
 import { BRIDGES, GROUPS, bridgeById } from '../data/bridges.js';
 import { LOADS, INTENSITY, loadById } from '../data/loads.js';
@@ -247,6 +247,7 @@ export function createApp(engine, { demo = false } = {}) {
           <button class="menu-item" data-act="go" data-to="theory">Теория<span class="mi-note">${THEORY.length} ${plural(THEORY.length, ['глава', 'главы', 'глав'])}</span></button>
           <button class="menu-item" data-act="settings">Настройки<span class="mi-note">—</span></button>
         </nav>
+        <div class="menu-skyline">${SKYLINE}<span>Кремль · храм Христа Спасителя · МГУ · Академия наук · Москва-Сити · Серебряный бор</span></div>
       </div>
       <div class="tblock tb-menu"><div class="corner-logo">${LOGO_MARK}</div><div class="corner bl" id="menu-stats"></div></div>
     </div>
@@ -984,7 +985,8 @@ export function createApp(engine, { demo = false } = {}) {
     const piers = l.maxPiers === 0 ? `${icon('warning')}нельзя` : `до ${l.maxPiers}`;
     const solved = (state.progress[l.id] || 0) > 0;
     $('#loc-details').innerHTML = `
-      <div class="props-head">
+      <div class="props-head has-lm">
+        <div class="lm-badge" title="${l.place}">${icon(l.icon)}</div>
         <div class="kicker">Кейс · ${purposeById(l.purpose).name}</div>
         <h2 class="props-title">${l.name}</h2>
         <div class="props-sub props-split"><span>${l.place}</span><span class="nw">Сложность${diffHtml(l.difficulty)}</span></div>
@@ -1340,9 +1342,11 @@ export function createApp(engine, { demo = false } = {}) {
       ];
       // предварительная проверка: неподходящий тип отмечается сразу, причина — первая из не пройденных
       const pre = br && calculate(loc, br, load, state.intensity, false);
+      // коротко: какие проверки не пройдены (подробные причины — в окне выбора и в карточке после расчёта)
+      const failed = pre ? pre.checks.filter((c) => c.u > 1).sort((a, b) => b.u - a.u).slice(0, 3).map((c) => c.name.toLowerCase()) : [];
       const warn =
         pre && pre.status === 'fail'
-          ? `<div class="pre-warn">${icon('warning')}<div><b>Не подойдёт:</b> ${pre.worst.fail}</div></div>`
+          ? `<div class="pre-warn">${icon('warning')}<div><b>Не подойдёт:</b> ${failed.join(', ')}. Подробности — после расчёта.</div></div>`
           : '';
       body = `<ul class="tasks">${items.map(([c, t, a = '']) => `<li class="${c}" ${a}>${ck}<span>${t}</span></li>`).join('')}</ul>${warn}
         <div class="stage-task"><div class="kicker">Задание</div><p class="txt">${loc.task}</p></div>`;

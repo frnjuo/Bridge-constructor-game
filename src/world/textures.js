@@ -168,13 +168,14 @@ export function gridTexture() {
 // Борта макета: тонкие горизонтальные полосы-слои (умножаются на цвет материала)
 export function strataTexture() {
   return (cache.strata ||= canvasTex(8, 128, (g, w, h) => {
-    g.fillStyle = '#9c9c9c';
+    // 5.0: светлые слои — срез плиты белого макета, а не тёмная полоса
+    g.fillStyle = '#e4e6e9';
     g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, w, 2);
-    g.fillStyle = '#6e6e6e';
-    g.fillRect(0, 2, w, 3);
-    g.fillStyle = '#c8c8c8';
+    g.fillStyle = '#b9bec6';
+    g.fillRect(0, 2, w, 2);
+    g.fillStyle = '#d3d6db';
     g.fillRect(0, 64, w, 1);
   }));
 }

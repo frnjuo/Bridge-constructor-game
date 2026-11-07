@@ -531,7 +531,7 @@ body:has(#scr-build.active) #sheet { opacity: 0; }
 .props-title.sm { font-size: 1.3rem; letter-spacing: .02em; }
 .props-sub { font: 400 var(--fs-xs)/1.3 var(--font-m); letter-spacing: 0; color: var(--muted); }
 .props-body { padding: .2rem 1.3rem 1.3rem; }
-.prop { grid-template-columns: minmax(0, 1fr) 6rem 4.2rem; column-gap: 0; margin: 0; border-bottom: 1px solid var(--hair); }
+.prop { grid-template-columns: minmax(0, 1fr) 5.6rem 5.2rem; column-gap: 0; margin: 0; border-bottom: 1px solid var(--hair); }
 .prop .pl { font: 500 var(--fs-s)/1.2 var(--font-d); letter-spacing: .04em; padding: .45rem .6rem .45rem 0; }
 .prop .pv, .prop .pu { height: auto; min-height: max(2.1rem, 24px); border: 0; border-left: 1px solid var(--hair); background: none; }
 .prop .pv { justify-content: flex-end; padding: 0 .6rem; font: 500 var(--fs-t)/1 var(--font-m); letter-spacing: 0; }
@@ -1136,3 +1136,82 @@ kbd { margin-left: auto; padding: .15rem .35rem; border: 1px solid var(--hair-2)
 .logo-btn, .corner-logo { color: var(--text); }
 #scr-menu .corner-logo { color: #fff; }
 .chk.fail .chk-txt { color: var(--fail-ink); }
+
+/* ───────────────────────── 5.0: акцент индиго, шрифты на шаг крупнее, единая система наведения
+   (обоснование — docs/ui-analysis-v5.md) */
+:root, :root:root {
+  /* акцент: имена токенов сохранены для совместимости со styles/main.css */
+  --wine: #4A2BB8;       /* заливка действия и выбора · белый текст 9,0:1 */
+  --wine-hi: #5B3DD0;    /* наведение на заливку */
+  --wine-lo: #34208A;    /* нажатие */
+  --wine-ink: #4A2BB8;   /* тонкие отметки и акцентный текст на белом */
+  --wine-soft: #D9CFFF;  /* отметки на заливке акцента */
+  --accent-bg: rgba(74, 43, 184, .08);
+
+  /* шрифтовая шкала: +1 шаг */
+  --fs-xs: max(.8rem, 11px);
+  --fs-s: max(.86rem, 11.5px);
+  --fs-m: max(.92rem, 12px);
+  --fs-t: max(1rem, 12.5px);
+
+  /* анимации */
+  --t-1: .12s;   /* цвет текста и иконки, нажатие */
+  --t-2: .18s;   /* наведение: вход */
+  --t-3: .32s;   /* наведение: выход; заливка пункта меню; раскрытие строки */
+  --t-4: .55s;   /* выезд панелей и смена экранов */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+}
+
+/* ── приём 1. «Заливка»: пункт главного меню. Заливка выезжает слева и выходит за край списка на 4rem
+   (то самое «расширение»), но строка не меняет высоту и кегль — соседние пункты не прыгают. */
+.menu-item, .menu-item:hover, .menu-item.is-hover, .menu-item:focus-visible,
+.menu-list:has(.menu-item:hover) .menu-item:focus-visible:not(:hover), .menu-item:active, .menu-item.is-press {
+  margin-right: 0; padding: .95rem 1.1rem .85rem .9rem; font-size: 1.7rem; font-weight: 600; background: transparent;
+}
+.menu-item { position: relative; z-index: 0; transition: color var(--t-3) var(--ease-in-out); }
+.menu-item:hover, .menu-item.is-hover, .menu-item:focus-visible { transition-duration: var(--t-2); transition-timing-function: var(--ease-out); }
+.menu-item::after {
+  content: ''; position: absolute; z-index: -1; inset: -1px -4rem -1px 0; background: var(--wine);
+  transform: scaleX(0); transform-origin: left center; transition: transform var(--t-3) var(--ease-out), background-color var(--t-1);
+}
+.menu-item:hover::after, .menu-item.is-hover::after, .menu-item:focus-visible::after { transform: scaleX(1); }
+.menu-item:active::after, .menu-item.is-press::after { background: var(--wine-lo); }
+
+/* ── приёмы 2 и 3 («Метка» для строк и вариантов, «Сдвиг стрелки» для кнопок) уже есть в 4.0;
+   здесь им заданы общие длительности: вход быстрее (180 мс), выход мягче (320 мс). */
+.row, .tool, .load-opt, .seg-opt, .set-cat, .set-row, .set-row .sv, .ch-tile, .opt, .check-row, .hud-btn,
+.menu-tab, .foot .txt-btn, .logo-btn, .sheet-tab, .row .row-num {
+  transition-duration: var(--t-3); transition-timing-function: var(--ease-in-out);
+}
+:is(.row, .tool, .load-opt, .seg-opt, .set-cat, .set-row, .ch-tile, .opt, .check-row, .hud-btn, .menu-tab, .foot .txt-btn, .logo-btn, .sheet-tab):is(:hover, .is-hover),
+.row:is(:hover, .is-hover) .row-num {
+  transition-duration: var(--t-2); transition-timing-function: var(--ease-out);
+}
+.foot .txt-btn .ic, .menu-tab .ic, .hud-btn .ic, .row .row-ic, .set-cat .cat-ic .ic { transition-duration: var(--t-2); }
+
+/* без движения для тех, кто его отключил: остаётся только смена цвета */
+@media (prefers-reduced-motion: reduce) {
+  .menu-item::after { transition: none; }
+}
+
+/* ── листы над белым макетом: мягкая тень отделяет панели от белой 3D-сцены (белое на белом сливалось) */
+.rows, .props, .foot, .tabs, .ch-col, .article, .set-cats, .set-rows, .set-info, .menu-tab, .tools, .stage-panel, .ctrl, .legend,
+.menu-list, #scr-menu .corner, #scr-menu .corner-logo, .notice, .an-proto, .an-table, .hud-props {
+  box-shadow: 0 1px 0 rgba(20, 32, 52, .04), 0 14px 34px -18px rgba(20, 32, 52, .34);
+}
+
+/* ── силуэт Москвы под меню */
+.menu-skyline { width: 36rem; margin-top: 2.2rem; color: rgba(60, 70, 86, .55); }
+.menu-skyline .skyline { display: block; width: 100%; height: auto; }
+.menu-skyline span { display: block; margin-top: .55rem; font: 400 var(--fs-xs)/1.3 var(--font-m); letter-spacing: .04em; color: var(--muted); }
+
+/* ── пиктограмма московского места в карточке кейса */
+.props-head.has-lm { position: relative; }
+.props-head.has-lm .props-title, .props-head.has-lm .kicker { padding-right: 4.6rem; }
+.lm-badge { position: absolute; right: 1.1rem; top: 1rem; width: 3.8rem; height: 3.8rem; color: var(--wine-ink); }
+.lm-badge .ic { width: 100%; height: 100%; }
+
+/* значение без единицы занимает и графу единицы: «суглинок», «пески», «нельзя» не обрезаются при крупной шкале */
+.prop .pu:empty { display: none; }
+.prop:has(.pu:empty) .pv { grid-column: 2 / 4; }
