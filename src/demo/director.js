@@ -168,8 +168,10 @@ export function runDemo(app, engine, { capture = false } = {}) {
     caption('Кейсы: мосты Москвы по назначению', '01');
     await wait(1.4);
     await click('#loc-list .row[data-id="mck"]');
+    caption('Узнаваемые места: Нескучный сад и здание Академии наук', '01');
     await wait(2.2);
     await click('#loc-list .row[data-id="krymsky"]');
+    caption('Садовое кольцо: храм Христа Спасителя и Пётр I', '01');
     await wait(1.6);
     caption('Нагрузка задана массой: поток машин, состав, толпа', '01');
     await moveTo('#loc-details .q-note', 1.0);
